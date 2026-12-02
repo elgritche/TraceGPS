@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TraceGPS</string>
+    <string name="demarrer">Démarrer</string>
+    <string name="arreter">Arrêter</string>
+    <string name="enregistrer">Enregistrer le parcours</string>
+    <string name="centrer">Centrer sur ma position</string>
+    <string name="distance_format">%1$.2f km</string>
+    <string name="points_format">%1$d points GPS</string>
+    <string name="traces_title">Mes traces</string>
+    <string name="aucune_trace">Aucune trace enregistrée. Lancez un parcours puis appuyez sur « Enregistrer ».</string>
+    <string name="afficher">Afficher</string>
+    <string name="exporter">Exporter GPX</string>
+    <string name="supprimer">Supprimer</string>
+    <string name="supprimer_titre">Supprimer la trace ?</string>
+    <string name="supprimer_message">Cette action est irréversible.</string>
+    <string name="gpx_exported">Fichier GPX exporté : %1$s</string>
+    <string name="saved_with_gpx">Parcours enregistré (%1$s)</string>
+    <string name="default_track_name">Parcours du %1$s</string>
+    <string name="track_item_details">%1$s • %2$.2f km</string>
+    <string name="permission_denied">La permission de localisation est nécessaire pour enregistrer un parcours.</string>
+    <string name="notification_channel">Suivi GPS</string>
+    <string name="notification_title">Enregistrement du parcours</string>
+    <string name="notification_text">La position GPS est enregistrée en arrière-plan.</string>
+    <string name="menu_traces">Mes traces</string>
+    <string name="quitter_titre">Arrêter l\'enregistrement ?</string>
+    <string name="quitter_message">Un parcours est en cours d\'enregistrement. Arrêter et quitter sans enregistrer ?</string>
+    <string name="quitter_ok">Arrêter</string>
+</resources>
