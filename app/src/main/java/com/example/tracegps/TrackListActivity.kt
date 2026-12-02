@@ -78,10 +78,11 @@ class TrackListActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val dao = AppDatabase.get(this@TrackListActivity).trackDao()
             val points = dao.getPoints(track.id)
+            val pois = dao.getPois(track.id)
             val file = if (format == ShareUtils.FORMAT_GPX) {
-                GpxExporter.export(this@TrackListActivity, track, points)
+                GpxExporter.export(this@TrackListActivity, track, points, pois)
             } else {
-                KmlExporter.export(this@TrackListActivity, track, points)
+                KmlExporter.export(this@TrackListActivity, track, points, pois)
             }
             runOnUiThread {
                 android.widget.Toast.makeText(
@@ -112,7 +113,8 @@ class TrackListActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val dao = AppDatabase.get(this@TrackListActivity).trackDao()
             val points = dao.getPoints(track.id)
-            val file = ShareUtils.toShareableFile(this@TrackListActivity, format, track, points)
+            val pois = dao.getPois(track.id)
+            val file = ShareUtils.toShareableFile(this@TrackListActivity, format, track, points, pois)
             runOnUiThread {
                 ShareUtils.share(
                     this@TrackListActivity,
@@ -131,6 +133,7 @@ class TrackListActivity : AppCompatActivity() {
                 lifecycleScope.launch(Dispatchers.IO) {
                     val dao = AppDatabase.get(this@TrackListActivity).trackDao()
                     dao.deletePoints(trackId)
+                    dao.deletePois(trackId)
                     dao.deleteTrack(trackId)
                 }
             }

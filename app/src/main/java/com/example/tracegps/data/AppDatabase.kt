@@ -6,8 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [TrackEntity::class, TrackPointEntity::class],
-    version = 2,
+    entities = [TrackEntity::class, TrackPointEntity::class, PoiTypeEntity::class, PoiEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

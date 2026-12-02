@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
 import com.example.tracegps.data.TrackEntity
+import com.example.tracegps.data.PoiEntity
 import com.example.tracegps.data.TrackPointEntity
 import java.io.File
 import java.text.SimpleDateFormat
@@ -19,13 +20,26 @@ object GpxExporter {
     }
     private val fileFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
 
-    fun buildGpx(track: TrackEntity, points: List<TrackPointEntity>): String = buildString {
+    fun buildGpx(
+        track: TrackEntity,
+        points: List<TrackPointEntity>,
+        pois: List<PoiEntity> = emptyList()
+    ): String = buildString {
         appendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
         appendLine("<gpx version=\"1.1\" creator=\"TraceGPS\" xmlns=\"http://www.topografix.com/GPX/1/1\">")
         appendLine("  <metadata>")
         appendLine("    <name>${track.name.escape()}</name>")
         appendLine("    <time>${utcFormat.format(Date(track.startTime))}</time>")
         appendLine("  </metadata>")
+        for (poi in pois) {
+            appendLine(
+                "  <wpt lat=\"${poi.latitude}\" lon=\"${poi.longitude}\">"
+            )
+            appendLine("    <ele>${poi.altitude}</ele>")
+            appendLine("    <name>${poi.label.escape()}</name>")
+            appendLine("    <sym>${poi.iconKey}</sym>")
+            appendLine("  </wpt>")
+        }
         appendLine("  <trk>")
         appendLine("    <name>${track.name.escape()}</name>")
         appendLine("    <trkseg>")
@@ -40,9 +54,14 @@ object GpxExporter {
         appendLine("</gpx>")
     }
 
-    fun export(context: Context, track: TrackEntity, points: List<TrackPointEntity>): File {
+    fun export(
+        context: Context,
+        track: TrackEntity,
+        points: List<TrackPointEntity>,
+        pois: List<PoiEntity> = emptyList()
+    ): File {
         val fileName = "trace_${fileFormat.format(Date(track.startTime))}.gpx"
-        val content = buildGpx(track, points)
+        val content = buildGpx(track, points, pois)
         return writeToDownloads(context, fileName, "application/gpx+xml", content)
     }
 

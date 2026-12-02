@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.example.tracegps.data.TrackEntity
+import com.example.tracegps.data.PoiEntity
 import com.example.tracegps.data.TrackPointEntity
 import java.io.File
 
@@ -17,16 +18,17 @@ object ShareUtils {
         context: Context,
         format: String,
         track: TrackEntity,
-        points: List<TrackPointEntity>
+        points: List<TrackPointEntity>,
+        pois: List<PoiEntity> = emptyList()
     ): File {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val content: String
         val fileName: String
         if (format == FORMAT_GPX) {
-            content = GpxExporter.buildGpx(track, points)
+            content = GpxExporter.buildGpx(track, points, pois)
             fileName = track.name.toFileName() + ".gpx"
         } else {
-            content = KmlExporter.buildKml(track, points)
+            content = KmlExporter.buildKml(track, points, pois)
             fileName = track.name.toFileName() + ".kml"
         }
         return File(dir, fileName).apply { writeText(content) }
