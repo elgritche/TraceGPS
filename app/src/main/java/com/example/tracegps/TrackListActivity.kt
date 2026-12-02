@@ -10,8 +10,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.tracegps.data.AppDatabase
+import com.example.tracegps.data.TrackEntity
 import com.example.tracegps.databinding.ActivityTrackListBinding
 import com.example.tracegps.export.GpxExporter
+import com.example.tracegps.export.KmlExporter
+import com.example.tracegps.export.ShareUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -31,7 +34,8 @@ class TrackListActivity : AppCompatActivity() {
 
         adapter = TrackAdapter(
             onOpen = { track -> openTrack(track.id) },
-            onExport = { track -> exportTrack(track.id) },
+            onExport = { track -> chooseExportFormat(track) },
+            onShare = { track -> chooseShareFormat(track) },
             onDelete = { track -> confirmDelete(track.id) }
         )
         binding.recycler.layoutManager = LinearLayoutManager(this)
@@ -55,18 +59,66 @@ class TrackListActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun exportTrack(trackId: Long) {
+    private fun chooseExportFormat(track: TrackEntity) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.exporter_format_titre)
+            .setItems(
+                arrayOf(
+                    getString(R.string.partager_gpx),
+                    getString(R.string.partager_kml)
+                )
+            ) { _, which ->
+                if (which == 0) exportTrack(track, ShareUtils.FORMAT_GPX)
+                else exportTrack(track, ShareUtils.FORMAT_KML)
+            }
+            .show()
+    }
+
+    private fun exportTrack(track: TrackEntity, format: String) {
         lifecycleScope.launch(Dispatchers.IO) {
             val dao = AppDatabase.get(this@TrackListActivity).trackDao()
-            val track = dao.getTrack(trackId) ?: return@launch
-            val points = dao.getPoints(trackId)
-            val file = GpxExporter.export(this@TrackListActivity, track, points)
+            val points = dao.getPoints(track.id)
+            val file = if (format == ShareUtils.FORMAT_GPX) {
+                GpxExporter.export(this@TrackListActivity, track, points)
+            } else {
+                KmlExporter.export(this@TrackListActivity, track, points)
+            }
             runOnUiThread {
                 android.widget.Toast.makeText(
                     this@TrackListActivity,
                     getString(R.string.gpx_exported, file.name),
                     android.widget.Toast.LENGTH_LONG
                 ).show()
+            }
+        }
+    }
+
+    private fun chooseShareFormat(track: TrackEntity) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.partager_format_titre)
+            .setItems(
+                arrayOf(
+                    getString(R.string.partager_gpx),
+                    getString(R.string.partager_kml)
+                )
+            ) { _, which ->
+                if (which == 0) shareTrack(track, ShareUtils.FORMAT_GPX)
+                else shareTrack(track, ShareUtils.FORMAT_KML)
+            }
+            .show()
+    }
+
+    private fun shareTrack(track: TrackEntity, format: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val dao = AppDatabase.get(this@TrackListActivity).trackDao()
+            val points = dao.getPoints(track.id)
+            val file = ShareUtils.toShareableFile(this@TrackListActivity, format, track, points)
+            runOnUiThread {
+                ShareUtils.share(
+                    this@TrackListActivity,
+                    getString(R.string.partager_titre, track.name),
+                    file
+                )
             }
         }
     }

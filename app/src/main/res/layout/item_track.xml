@@ -37,18 +37,36 @@
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="4dp"
+                android:layout_marginEnd="2dp"
                 android:layout_weight="1"
-                android:text="@string/afficher" />
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                android:text="@string/afficher"
+                android:textSize="11sp" />
 
             <Button
                 android:id="@+id/buttonExport"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="4dp"
+                android:layout_marginEnd="2dp"
                 android:layout_weight="1"
-                android:text="@string/exporter" />
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                android:text="@string/exporter"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/buttonShare"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="2dp"
+                android:layout_weight="1"
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                android:text="@string/partager"
+                android:textSize="11sp" />
 
             <Button
                 android:id="@+id/buttonDelete"
@@ -56,7 +74,10 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="@string/supprimer" />
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                android:text="@string/supprimer"
+                android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

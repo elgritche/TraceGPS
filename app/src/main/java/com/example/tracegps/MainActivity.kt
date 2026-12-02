@@ -17,10 +17,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.tracegps.data.AppDatabase
 import com.example.tracegps.data.GpsPoint
+import com.example.tracegps.data.TrackDao
 import com.example.tracegps.data.TrackEntity
 import com.example.tracegps.data.TrackPointEntity
 import com.example.tracegps.databinding.ActivityMainBinding
 import com.example.tracegps.export.GpxExporter
+import com.example.tracegps.export.KmlExporter
+import com.example.tracegps.export.ShareUtils
 import com.example.tracegps.service.TrackSession
 import com.example.tracegps.service.TrackingService
 import kotlinx.coroutines.Dispatchers
@@ -103,6 +106,15 @@ class MainActivity : AppCompatActivity() {
         binding.buttonSave.isEnabled = state.points.size >= 2 && !state.tracking
         binding.textDistance.text = getString(
             R.string.distance_format, state.distanceMeters / 1000.0
+        )
+        binding.textSpeed.text = getString(
+            R.string.speed_format, state.speedKmh
+        )
+        binding.textAvgSpeed.text = getString(
+            R.string.speed_avg_format, state.avgSpeedKmh, state.maxSpeedKmh
+        )
+        binding.textElevation.text = getString(
+            R.string.elevation_format, state.elevationGainMeters
         )
         binding.textPointCount.text = getString(R.string.points_format, state.points.size)
 
@@ -189,14 +201,22 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch(Dispatchers.IO) {
             val track = TrackEntity(
-                name = getString(R.string.default_track_name, dateFormat.format(Date(points.first().time))),
+                name = getString(
+                    R.string.default_track_name,
+                    dateFormat.format(Date(points.first().time))
+                ),
                 startTime = points.first().time,
                 endTime = points.last().time,
                 distanceMeters = state.distanceMeters,
+                elevationGainMeters = state.elevationGainMeters,
+                avgSpeedKmh = state.avgSpeedKmh,
+                maxSpeedKmh = state.maxSpeedKmh,
+                durationMs = state.durationMs,
                 gpxPath = null
             )
             val dao = AppDatabase.get(this@MainActivity).trackDao()
             val trackId = dao.insertTrack(track)
+            val savedTrack = track.copy(id = trackId)
             dao.insertPoints(
                 points.map {
                     TrackPointEntity(
@@ -208,19 +228,40 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             )
-            val gpxFile = GpxExporter.export(
-                this@MainActivity,
-                track.copy(id = trackId),
-                dao.getPoints(trackId)
-            )
-            dao.deletePoints(trackId)
+            val storedPoints = dao.getPoints(trackId)
+            GpxExporter.export(this@MainActivity, savedTrack, storedPoints)
+            KmlExporter.export(this@MainActivity, savedTrack, storedPoints)
             runOnUiThread {
-                Toast.makeText(
+                showShareDialogAfterSave(savedTrack, dao)
+            }
+        }
+    }
+
+    private fun showShareDialogAfterSave(track: TrackEntity, dao: TrackDao) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.trace_enregistree)
+            .setMessage(R.string.partager_question)
+            .setPositiveButton(R.string.partager_gpx) { _, _ ->
+                shareTrack(track, dao, ShareUtils.FORMAT_GPX)
+            }
+            .setNeutralButton(R.string.partager_kml) { _, _ ->
+                shareTrack(track, dao, ShareUtils.FORMAT_KML)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        TrackSession.clear()
+    }
+
+    private fun shareTrack(track: TrackEntity, dao: TrackDao, format: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val points = dao.getPoints(track.id)
+            val file = ShareUtils.toShareableFile(this@MainActivity, format, track, points)
+            runOnUiThread {
+                ShareUtils.share(
                     this@MainActivity,
-                    getString(R.string.saved_with_gpx, gpxFile.name),
-                    Toast.LENGTH_LONG
-                ).show()
-                TrackSession.clear()
+                    getString(R.string.partager_titre, track.name),
+                    file
+                )
             }
         }
     }
@@ -245,6 +286,13 @@ class MainActivity : AppCompatActivity() {
                 binding.map.controller.animateTo(GeoPoint(last.latitude, last.longitude))
                 binding.textDistance.text = getString(
                     R.string.distance_format, track.distanceMeters / 1000.0
+                )
+                binding.textSpeed.text = getString(R.string.speed_format, 0.0)
+                binding.textAvgSpeed.text = getString(
+                    R.string.speed_avg_format, track.avgSpeedKmh, track.maxSpeedKmh
+                )
+                binding.textElevation.text = getString(
+                    R.string.elevation_format, track.elevationGainMeters
                 )
                 binding.textPointCount.text = getString(R.string.points_format, points.size)
                 binding.buttonSave.isEnabled = false

@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat
 class TrackAdapter(
     private val onOpen: (TrackEntity) -> Unit,
     private val onExport: (TrackEntity) -> Unit,
+    private val onShare: (TrackEntity) -> Unit,
     private val onDelete: (TrackEntity) -> Unit
 ) : RecyclerView.Adapter<TrackAdapter.ViewHolder>() {
 
@@ -39,13 +40,16 @@ class TrackAdapter(
             context.getString(
                 R.string.track_item_details,
                 format.format(Date(track.startTime)),
-                track.distanceMeters / 1000.0
+                track.distanceMeters / 1000.0,
+                track.avgSpeedKmh,
+                track.elevationGainMeters
             )
         } else {
             ""
         }
         holder.binding.buttonOpen.setOnClickListener { onOpen(track) }
         holder.binding.buttonExport.setOnClickListener { onExport(track) }
+        holder.binding.buttonShare.setOnClickListener { onShare(track) }
         holder.binding.buttonDelete.setOnClickListener { onDelete(track) }
     }
 }

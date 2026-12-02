@@ -11,7 +11,12 @@ object TrackSession {
         val tracking: Boolean = false,
         val points: List<GpsPoint> = emptyList(),
         val lastPoint: GpsPoint? = null,
-        val distanceMeters: Double = 0.0
+        val distanceMeters: Double = 0.0,
+        val elevationGainMeters: Double = 0.0,
+        val speedKmh: Double = 0.0,
+        val avgSpeedKmh: Double = 0.0,
+        val maxSpeedKmh: Double = 0.0,
+        val durationMs: Long = 0
     )
 
     private val _state = MutableStateFlow(State())
@@ -25,11 +30,31 @@ object TrackSession {
         if (!_state.value.tracking) return
         val current = _state.value
         val last = current.points.lastOrNull()
-        val distance = current.distanceMeters + (last?.let { distanceBetween(it, point) } ?: 0.0)
+        if (last == null) {
+            _state.value = current.copy(points = listOf(point), lastPoint = point)
+            return
+        }
+        val segment = distanceBetween(last, point)
+        val distance = current.distanceMeters + segment
+        val dtMs = (point.time - last.time).coerceAtLeast(1)
+        val speedKmh = if (dtMs > 1000) segment / (dtMs / 1000.0) * 3.6 else current.speedKmh
+        val altitudeDelta = point.altitude - last.altitude
+        val elevationGain = if (altitudeDelta > MIN_ALTITUDE_DELTA) {
+            current.elevationGainMeters + altitudeDelta
+        } else {
+            current.elevationGainMeters
+        }
+        val elapsedMs = (point.time - current.points.first().time).coerceAtLeast(1)
+        val avgSpeedKmh = distance / (elapsedMs / 1000.0) * 3.6
         _state.value = current.copy(
             points = current.points + point,
             lastPoint = point,
-            distanceMeters = distance
+            distanceMeters = distance,
+            elevationGainMeters = elevationGain,
+            speedKmh = speedKmh,
+            avgSpeedKmh = avgSpeedKmh,
+            maxSpeedKmh = maxOf(current.maxSpeedKmh, speedKmh),
+            durationMs = elapsedMs
         )
     }
 
@@ -46,4 +71,6 @@ object TrackSession {
         Location.distanceBetween(a.latitude, a.longitude, b.latitude, b.longitude, results)
         return results[0].toDouble()
     }
+
+    private const val MIN_ALTITUDE_DELTA = 1.0
 }

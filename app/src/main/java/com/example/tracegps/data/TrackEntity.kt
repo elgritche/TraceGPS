@@ -10,5 +10,9 @@ data class TrackEntity(
     val startTime: Long,
     val endTime: Long,
     val distanceMeters: Double,
+    val elevationGainMeters: Double = 0.0,
+    val avgSpeedKmh: Double = 0.0,
+    val maxSpeedKmh: Double = 0.0,
+    val durationMs: Long = 0,
     val gpxPath: String?
 )

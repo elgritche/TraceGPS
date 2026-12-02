@@ -19,34 +19,7 @@ object GpxExporter {
     }
     private val fileFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
 
-    fun export(context: Context, track: TrackEntity, points: List<TrackPointEntity>): File {
-        val fileName = "trace_${fileFormat.format(Date(track.startTime))}.gpx"
-        val gpx = buildGpx(track, points)
-
-        if (isExternalStorageLegacy()) {
-            val dir = File(
-                context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),
-                "TraceGPS"
-            ).apply { mkdirs() }
-            val file = File(dir, fileName)
-            file.writeText(gpx)
-            return file
-        }
-
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-            put(MediaStore.Downloads.MIME_TYPE, "application/gpx+xml")
-        }
-        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-        uri?.let {
-            context.contentResolver.openOutputStream(it)?.use { stream ->
-                stream.write(gpx.toByteArray(Charsets.UTF_8))
-            }
-        }
-        return File(fileName)
-    }
-
-    private fun buildGpx(track: TrackEntity, points: List<TrackPointEntity>): String = buildString {
+    fun buildGpx(track: TrackEntity, points: List<TrackPointEntity>): String = buildString {
         appendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
         appendLine("<gpx version=\"1.1\" creator=\"TraceGPS\" xmlns=\"http://www.topografix.com/GPX/1/1\">")
         appendLine("  <metadata>")
@@ -57,9 +30,7 @@ object GpxExporter {
         appendLine("    <name>${track.name.escape()}</name>")
         appendLine("    <trkseg>")
         for (p in points) {
-            appendLine(
-                "      <trkpt lat=\"${p.latitude}\" lon=\"${p.longitude}\">"
-            )
+            appendLine("      <trkpt lat=\"${p.latitude}\" lon=\"${p.longitude}\">")
             appendLine("        <ele>${p.altitude}</ele>")
             appendLine("        <time>${utcFormat.format(Date(p.time))}</time>")
             appendLine("      </trkpt>")
@@ -69,11 +40,43 @@ object GpxExporter {
         appendLine("</gpx>")
     }
 
+    fun export(context: Context, track: TrackEntity, points: List<TrackPointEntity>): File {
+        val fileName = "trace_${fileFormat.format(Date(track.startTime))}.gpx"
+        val content = buildGpx(track, points)
+        return writeToDownloads(context, fileName, "application/gpx+xml", content)
+    }
+
+    fun writeToDownloads(
+        context: Context,
+        fileName: String,
+        mimeType: String,
+        content: String
+    ): File {
+        if (Environment.isExternalStorageLegacy()) {
+            val dir = File(
+                context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),
+                "TraceGPS"
+            ).apply { mkdirs() }
+            val file = File(dir, fileName)
+            file.writeText(content)
+            return file
+        }
+
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+        }
+        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        uri?.let {
+            context.contentResolver.openOutputStream(it)?.use { stream ->
+                stream.write(content.toByteArray(Charsets.UTF_8))
+            }
+        }
+        return File(fileName)
+    }
+
     private fun String.escape(): String = this
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
-
-    private fun isExternalStorageLegacy(): Boolean =
-        Environment.isExternalStorageLegacy()
 }
