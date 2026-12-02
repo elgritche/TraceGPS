@@ -9,6 +9,7 @@ import java.text.SimpleDateFormat
 
 class TrackAdapter(
     private val onOpen: (TrackEntity) -> Unit,
+    private val onOptions: (TrackEntity) -> Unit,
     private val onExport: (TrackEntity) -> Unit,
     private val onShare: (TrackEntity) -> Unit,
     private val onDelete: (TrackEntity) -> Unit
@@ -25,6 +26,14 @@ class TrackAdapter(
     }
 
     class ViewHolder(val binding: ItemTrackBinding) : RecyclerView.ViewHolder(binding.root)
+
+    fun refreshName(track: TrackEntity) {
+        val index = items.indexOfFirst { it.id == track.id }
+        if (index >= 0) {
+            items[index] = track
+            notifyItemChanged(index)
+        }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
         ViewHolder(ItemTrackBinding.inflate(LayoutInflater.from(parent.context), parent, false))
@@ -47,6 +56,7 @@ class TrackAdapter(
         } else {
             ""
         }
+        holder.binding.textHeader.setOnClickListener { onOptions(track) }
         holder.binding.buttonOpen.setOnClickListener { onOpen(track) }
         holder.binding.buttonExport.setOnClickListener { onExport(track) }
         holder.binding.buttonShare.setOnClickListener { onShare(track) }

@@ -27,6 +27,7 @@ import com.example.tracegps.databinding.ActivityMainBinding
 import com.example.tracegps.export.GpxExporter
 import com.example.tracegps.export.KmlExporter
 import com.example.tracegps.export.ShareUtils
+import com.example.tracegps.navigation.Navigator
 import com.example.tracegps.service.TrackSession
 import com.example.tracegps.service.TrackSession.SessionPoi
 import com.example.tracegps.service.TrackingService
@@ -49,6 +50,11 @@ class MainActivity : AppCompatActivity() {
     private val polylines = mutableListOf<Polyline>()
     private val poiMarkers = mutableListOf<Marker>()
     private var marker: Marker? = null
+    private var trackPolyline: Polyline? = null
+    private var navMode = false
+    private var navPoints: List<GpsPoint> = emptyList()
+    private var navTotalKm = 0.0
+    private val navigator = Navigator(this)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -101,6 +107,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         binding.buttonPoi.setOnClickListener { showPoiPicker() }
+        binding.buttonFollow.setOnClickListener { showFollowDialog() }
         binding.buttonSave.setOnClickListener { saveTrack() }
         binding.buttonCenter.setOnClickListener { centerOnLastPoint() }
     }
@@ -139,6 +146,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateUi(state: TrackSession.State) {
+        if (navMode && !state.tracking) {
+            navMode = false
+            navigator.stop()
+            binding.textNav.visibility = View.GONE
+            binding.buttonFollow.visibility = View.GONE
+        }
+        if (navMode && state.tracking) {
+            state.lastPoint?.let { point ->
+                navigator.onGpsUpdate(point)?.let { info ->
+                    binding.textNav.text = getString(
+                        R.string.nav_format,
+                        info.progressMeters / 1000.0,
+                        navTotalKm,
+                        info.remainingMeters / 1000.0,
+                        info.deviationMeters
+                    )
+                }
+            }
+        }
         binding.buttonToggle.setText(
             if (state.tracking) R.string.arreter else R.string.demarrer
         )
@@ -203,6 +229,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun redrawPois(pois: List<SessionPoi>) {
+        if (pois.isEmpty() && navMode) return
         for (poiMarker in poiMarkers) {
             binding.map.overlays.remove(poiMarker)
         }
@@ -243,21 +270,51 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startTracking() {
+    private fun startTracking(keepLoadedOverlays: Boolean = false) {
         TrackSession.clear()
         for (line in polylines) {
             binding.map.overlays.remove(line)
         }
         polylines.clear()
-        for (poiMarker in poiMarkers) {
-            binding.map.overlays.remove(poiMarker)
+        if (!keepLoadedOverlays) {
+            for (poiMarker in poiMarkers) {
+                binding.map.overlays.remove(poiMarker)
+            }
+            poiMarkers.clear()
+            trackPolyline?.let { binding.map.overlays.remove(it) }
+            trackPolyline = null
         }
-        poiMarkers.clear()
         marker?.let { binding.map.overlays.remove(it) }
         marker = null
+        binding.buttonFollow.visibility = View.GONE
         val intent = Intent(this, TrackingService::class.java)
             .setAction(TrackingService.ACTION_START)
         ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun showFollowDialog() {
+        val prefs = getSharedPreferences(PREFS_NAV, MODE_PRIVATE)
+        val view = layoutInflater.inflate(R.layout.dialog_follow, null)
+        val voiceCheck = view.findViewById<android.widget.CheckBox>(R.id.checkVoice)
+        voiceCheck.isChecked = prefs.getBoolean(PREF_VOICE, true)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.suivre_titre)
+            .setMessage(R.string.suivre_message)
+            .setView(view)
+            .setPositiveButton(R.string.suivre) { _, _ ->
+                prefs.edit().putBoolean(PREF_VOICE, voiceCheck.isChecked).apply()
+                startNavigation(voiceCheck.isChecked)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun startNavigation(voice: Boolean) {
+        if (navPoints.size < 2) return
+        navMode = true
+        binding.textNav.visibility = View.VISIBLE
+        navigator.start(navPoints, voice)
+        startTracking(keepLoadedOverlays = true)
     }
 
     private fun stopTracking() {
@@ -367,18 +424,20 @@ class MainActivity : AppCompatActivity() {
             val pois = dao.getPois(trackId)
             runOnUiThread {
                 if (points.isEmpty()) return@runOnUiThread
+                navPoints = points
+                navTotalKm = track.distanceMeters / 1000.0
                 for (line in polylines) {
                     binding.map.overlays.remove(line)
                 }
                 polylines.clear()
+                trackPolyline?.let { binding.map.overlays.remove(it) }
                 val polyline = Polyline().apply {
-                    outlinePaint.strokeWidth = 8f
-                    outlinePaint.strokeColor =
-                        ContextCompat.getColor(this@MainActivity, R.color.trace_red)
+                    outlinePaint.strokeWidth = track.strokeWidth
+                    outlinePaint.strokeColor = track.color
                     setPoints(points.map { GeoPoint(it.latitude, it.longitude) })
                     binding.map.overlays.add(this)
                 }
-                polylines.add(polyline)
+                trackPolyline = polyline
                 for (poiMarker in poiMarkers) {
                     binding.map.overlays.remove(poiMarker)
                 }
@@ -412,6 +471,8 @@ class MainActivity : AppCompatActivity() {
                 binding.buttonSave.isEnabled = false
                 binding.buttonPause.visibility = View.GONE
                 binding.buttonPoi.visibility = View.GONE
+                binding.buttonFollow.visibility =
+                    if (TrackSession.state.value.tracking) View.GONE else View.VISIBLE
                 binding.map.invalidate()
             }
         }
@@ -475,7 +536,14 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        navigator.shutdown()
+        super.onDestroy()
+    }
+
     companion object {
         const val EXTRA_TRACK_ID = "track_id"
+        private const val PREFS_NAV = "nav_prefs"
+        private const val PREF_VOICE = "voice_enabled"
     }
 }

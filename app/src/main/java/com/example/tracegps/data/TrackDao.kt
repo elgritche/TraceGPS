@@ -28,6 +28,9 @@ interface TrackDao {
     @Query("DELETE FROM track_points WHERE trackId = :trackId")
     suspend fun deletePoints(trackId: Long)
 
+    @Update
+    suspend fun updateTrack(track: TrackEntity)
+
     @Query("DELETE FROM tracks WHERE id = :trackId")
     suspend fun deleteTrack(trackId: Long)
 

@@ -14,5 +14,12 @@ data class TrackEntity(
     val avgSpeedKmh: Double = 0.0,
     val maxSpeedKmh: Double = 0.0,
     val durationMs: Long = 0,
-    val gpxPath: String?
-)
+    val color: Int = DEFAULT_COLOR,
+    val strokeWidth: Float = DEFAULT_STROKE_WIDTH,
+    val gpxPath: String? = null
+) {
+    companion object {
+        const val DEFAULT_COLOR = 0xFFE53935.toInt()
+        const val DEFAULT_STROKE_WIDTH = 8f
+    }
+}

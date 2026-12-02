@@ -5,6 +5,10 @@ Application Android (Kotlin) de suivi de parcours GPS : carte, tracé en temps r
 ## Fonctionnalités
 
 - **Carte OpenStreetMap** (osmdroid, aucune clé API requise)
+- **Renommage** des traces (appui sur l\'en-tête d\'une trace dans l\'historique)
+- **Import de traces** GPX ou KML (menu « Importer » de l\'historique) : tracé et waypoints convertis en trace + POI
+- **Affichage personnalisable** par trace : couleur (8 teintes) et épaisseur du tracé (3 à 16)
+- **Suivi d\'une trace existante** : bouton « Suivre cette trace » avec progression (km parcourus / restants / écart au tracé) et messages vocaux optionnels (TTS : kilomètres, écart > 75 m, arrivée)
 - **Pause / reprise** de l'enregistrement : le tracé est coupé pendant la pause, distance et vitesses n'accumulent rien pendant l'arrêt
 - **Position GPS en temps réel** : marqueur qui suit la position, recentrage automatique
 - **Tracé du parcours** : polyligne rouge dessinée au fur et à mesure des points GPS
@@ -24,10 +28,16 @@ app/src/main/java/com/example/tracegps/
 ├── MainActivity.kt          # Carte, suivi temps réel, pause/reprise, stats, POI, partage
 ├── TrackListActivity.kt     # Historique des traces (afficher / exporter / partager / supprimer)
 ├── TrackAdapter.kt          # Adaptateur RecyclerView de l'historique
-├── data/                    # Room : TrackEntity, TrackPointEntity, PoiTypeEntity, PoiEntity, TrackDao
+├── data/                    # Room : TrackEntity (couleur/épaisseur), TrackPointEntity, PoiTypeEntity, PoiEntity, TrackDao
+├── importer/
+│   ├── GpxImporter.kt       # Analyse GPX (trkpts + waypoints → POI)
+│   └── KmlImporter.kt       # Analyse KML (LineString + Points → POI)
+├── navigation/
+│   └── Navigator.kt         # Mode « suivre une trace » : progression, écarts, synthèse vocale (TTS)
 ├── ui/
 │   ├── PoiDialogs.kt        # Sélecteur de type de POI et gestionnaire de types (ajout/modif/suppression)
-│   └── PoiIcons.kt          # Registre des icônes POI (clé → drawable)
+│   ├── PoiIcons.kt          # Registre des icônes POI (clé → drawable)
+│   └── TrackDisplayDialogs.kt # Renommage et réglages d\'affichage (couleur, épaisseur)
 ├── service/
 │   ├── TrackingService.kt   # Service de premier plan : reçoit les positions GPS
 │   └── TrackSession.kt      # État de la session (StateFlow : segments, pause, POI, vitesse, dénivelé)
@@ -61,5 +71,7 @@ Aucune clé API n'est nécessaire : les fonds de carte proviennent d'OpenStreetM
 - Les fichiers GPX/KML sont écrits via `MediaStore.Downloads` (Android 10+) ou dans le répertoire externe privé de l'application (modes legacy) ; les partages passent par un `FileProvider`.
 - Le dénivelé positif cumule uniquement les montées de plus d'un mètre, pour filtrer le bruit GPS.
 - Pendant la pause, les points GPS sont ignorés : un nouveau segment démarre à la reprise (le tracé reste coupé, la distance ne « saute » pas).
+- L\'import GPX accepte `<trkpt>`, `<rtept>` et les `<wpt>` (converties en POI) ; l\'import KML accepte les `LineString` et les `Point` (→ POI).
+- En mode « suivre », la voix se règle à chaque démarrage (case « Messages vocaux », mémorisée) ; annonces : départ, kilomètre par kilomètre, écart au tracé > 75 m (max 1 fois/minute), arrivée.
 - 8 types de POI sont pré-créés au premier lancement (source d'eau, sommet, point de vue, danger, bivouac, restaurant, photo, arrivée).
 - La migration Room est destructive (données de traces effacées en cas de mise à jour du schéma).
