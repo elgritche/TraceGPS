@@ -217,7 +217,7 @@ class MainActivity : AppCompatActivity() {
             if (segment.size < 2) continue
             val polyline = Polyline().apply {
                 outlinePaint.strokeWidth = 8f
-                outlinePaint.strokeColor = ContextCompat.getColor(
+                outlinePaint.color = ContextCompat.getColor(
                     this@MainActivity, R.color.trace_red
                 )
                 setPoints(segment.map { GeoPoint(it.latitude, it.longitude) })
@@ -424,7 +424,9 @@ class MainActivity : AppCompatActivity() {
             val pois = dao.getPois(trackId)
             runOnUiThread {
                 if (points.isEmpty()) return@runOnUiThread
-                navPoints = points
+                navPoints = points.map {
+                    GpsPoint(it.latitude, it.longitude, it.altitude, it.time)
+                }
                 navTotalKm = track.distanceMeters / 1000.0
                 for (line in polylines) {
                     binding.map.overlays.remove(line)
@@ -433,7 +435,7 @@ class MainActivity : AppCompatActivity() {
                 trackPolyline?.let { binding.map.overlays.remove(it) }
                 val polyline = Polyline().apply {
                     outlinePaint.strokeWidth = track.strokeWidth
-                    outlinePaint.strokeColor = track.color
+                    outlinePaint.color = track.color
                     setPoints(points.map { GeoPoint(it.latitude, it.longitude) })
                     binding.map.overlays.add(this)
                 }
