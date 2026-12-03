@@ -92,7 +92,9 @@ object PoiDialogs {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, dp(activity, 8), 0, dp(activity, 8))
-        setBackgroundResource(android.R.attr.selectableItemBackground)
+        val typed = activity.theme.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
+        background = typed.getDrawable(0)
+        typed.recycle()
         isClickable = true
         isFocusable = true
         setOnClickListener { onPicked() }
