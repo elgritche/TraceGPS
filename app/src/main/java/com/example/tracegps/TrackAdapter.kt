@@ -6,6 +6,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.tracegps.data.TrackEntity
 import com.example.tracegps.databinding.ItemTrackBinding
 import java.text.SimpleDateFormat
+import java.util.Date
 
 class TrackAdapter(
     private val onOpen: (TrackEntity) -> Unit,
