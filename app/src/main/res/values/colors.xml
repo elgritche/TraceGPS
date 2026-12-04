@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="trace_red">#E53935</color>
+    <color name="toolbar_bg">#1E6B3A</color>
+    <color name="panel_bg">#CC1E2A24</color>
+    <color name="text_secondary">#B0C4B8</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+</resources>

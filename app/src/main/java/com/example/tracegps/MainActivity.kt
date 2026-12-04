@@ -1,0 +1,551 @@
+package com.example.tracegps
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.tracegps.data.AppDatabase
+import com.example.tracegps.data.GpsPoint
+import com.example.tracegps.data.PoiEntity
+import com.example.tracegps.data.PoiTypeEntity
+import com.example.tracegps.data.TrackDao
+import com.example.tracegps.data.TrackEntity
+import com.example.tracegps.data.TrackPointEntity
+import com.example.tracegps.databinding.ActivityMainBinding
+import com.example.tracegps.export.GpxExporter
+import com.example.tracegps.export.KmlExporter
+import com.example.tracegps.export.ShareUtils
+import com.example.tracegps.navigation.Navigator
+import com.example.tracegps.service.TrackSession
+import com.example.tracegps.service.TrackSession.SessionPoi
+import com.example.tracegps.service.TrackingService
+import com.example.tracegps.ui.PoiDialogs
+import com.example.tracegps.ui.PoiIcons
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityMainBinding
+    private val polylines = mutableListOf<Polyline>()
+    private val poiMarkers = mutableListOf<Marker>()
+    private var marker: Marker? = null
+    private var trackPolyline: Polyline? = null
+    private var navMode = false
+    private var navPoints: List<GpsPoint> = emptyList()
+    private var navTotalKm = 0.0
+    private val navigator = Navigator(this)
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.values.all { it }) {
+            startTracking()
+        } else {
+            Toast.makeText(this, R.string.permission_denied, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Configuration.getInstance().userAgentValue = packageName
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        setSupportActionBar(binding.toolbar)
+
+        setupMap()
+        setupButtons()
+        observeSession()
+        seedDefaultPoiTypes()
+        val trackId = intent.getLongExtra(EXTRA_TRACK_ID, -1L)
+        if (trackId != -1L) {
+            displaySavedTrack(trackId)
+        }
+    }
+
+    private fun setupMap() {
+        binding.map.setTileSource(TileSourceFactory.MAPNIK)
+        binding.map.setMultiTouchControls(true)
+        binding.map.controller.setZoom(17.0)
+    }
+
+    private fun setupButtons() {
+        binding.buttonToggle.setOnClickListener {
+            if (TrackSession.state.value.tracking) {
+                stopTracking()
+            } else {
+                checkPermissionsAndStart()
+            }
+        }
+        binding.buttonPause.setOnClickListener {
+            if (TrackSession.state.value.paused) {
+                TrackSession.resume()
+            } else {
+                TrackSession.pause()
+            }
+        }
+        binding.buttonPoi.setOnClickListener { showPoiPicker() }
+        binding.buttonFollow.setOnClickListener { showFollowDialog() }
+        binding.buttonSave.setOnClickListener { saveTrack() }
+        binding.buttonCenter.setOnClickListener { centerOnLastPoint() }
+    }
+
+    private fun showPoiPicker() {
+        val last = TrackSession.state.value.lastPoint
+        if (last == null) {
+            Toast.makeText(this, R.string.poi_pas_de_position, Toast.LENGTH_SHORT).show()
+            return
+        }
+        PoiDialogs.showTypePicker(this, AppDatabase.get(this).trackDao()) { type ->
+            val point = TrackSession.state.value.lastPoint ?: return@showTypePicker
+            TrackSession.addPoi(
+                SessionPoi(
+                    typeId = type.id,
+                    typeName = type.name,
+                    iconKey = type.iconKey,
+                    latitude = point.latitude,
+                    longitude = point.longitude,
+                    altitude = point.altitude,
+                    time = point.time
+                )
+            )
+            Toast.makeText(this, getString(R.string.poi_ajoute, type.name), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun observeSession() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                TrackSession.state.collect { state ->
+                    updateUi(state)
+                }
+            }
+        }
+    }
+
+    private fun updateUi(state: TrackSession.State) {
+        if (navMode && !state.tracking) {
+            navMode = false
+            navigator.stop()
+            binding.textNav.visibility = View.GONE
+            binding.buttonFollow.visibility = View.GONE
+        }
+        if (navMode && state.tracking) {
+            state.lastPoint?.let { point ->
+                navigator.onGpsUpdate(point)?.let { info ->
+                    binding.textNav.text = getString(
+                        R.string.nav_format,
+                        info.progressMeters / 1000.0,
+                        navTotalKm,
+                        info.remainingMeters / 1000.0,
+                        info.deviationMeters
+                    )
+                }
+            }
+        }
+        binding.buttonToggle.setText(
+            if (state.tracking) R.string.arreter else R.string.demarrer
+        )
+        binding.buttonPause.visibility = if (state.tracking) View.VISIBLE else View.GONE
+        binding.buttonPause.setText(if (state.paused) R.string.reprendre else R.string.pause)
+        binding.buttonPoi.visibility = if (state.tracking) View.VISIBLE else View.GONE
+        binding.buttonSave.isEnabled = state.pointCount >= 2 && !state.tracking
+        binding.textDistance.text = getString(
+            R.string.distance_format, state.distanceMeters / 1000.0
+        )
+        binding.textSpeed.text = getString(
+            R.string.speed_format, state.speedKmh
+        )
+        binding.textAvgSpeed.text = getString(
+            R.string.speed_avg_format, state.avgSpeedKmh, state.maxSpeedKmh
+        )
+        binding.textElevation.text = getString(
+            R.string.elevation_format, state.elevationGainMeters
+        )
+        binding.textPointCount.text = getString(R.string.points_format, state.pointCount)
+
+        state.lastPoint?.let { point ->
+            drawPoint(point)
+        }
+        redrawPolylines(state.segments)
+        redrawPois(state.pois)
+    }
+
+    private fun drawPoint(point: GpsPoint) {
+        val geo = GeoPoint(point.latitude, point.longitude)
+        if (marker == null) {
+            marker = Marker(binding.map).apply {
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                binding.map.overlays.add(this)
+            }
+        }
+        marker?.position = geo
+        if (TrackSession.state.value.tracking) {
+            binding.map.controller.animateTo(geo)
+        }
+        binding.map.invalidate()
+    }
+
+    private fun redrawPolylines(segments: List<List<GpsPoint>>) {
+        for (line in polylines) {
+            binding.map.overlays.remove(line)
+        }
+        polylines.clear()
+        for (segment in segments) {
+            if (segment.size < 2) continue
+            val polyline = Polyline().apply {
+                outlinePaint.strokeWidth = 8f
+                outlinePaint.color = ContextCompat.getColor(
+                    this@MainActivity, R.color.trace_red
+                )
+                setPoints(segment.map { GeoPoint(it.latitude, it.longitude) })
+                binding.map.overlays.add(this)
+            }
+            polylines.add(polyline)
+        }
+        binding.map.invalidate()
+    }
+
+    private fun redrawPois(pois: List<SessionPoi>) {
+        if (pois.isEmpty() && navMode) return
+        for (poiMarker in poiMarkers) {
+            binding.map.overlays.remove(poiMarker)
+        }
+        poiMarkers.clear()
+        for (poi in pois) {
+            val poiMarker = Marker(binding.map).apply {
+                position = GeoPoint(poi.latitude, poi.longitude)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                title = poi.typeName
+                icon = ContextCompat.getDrawable(this@MainActivity, PoiIcons.iconRes(poi.iconKey))
+                binding.map.overlays.add(this)
+            }
+            poiMarkers.add(poiMarker)
+        }
+        binding.map.invalidate()
+    }
+
+    private fun centerOnLastPoint() {
+        val last = TrackSession.state.value.lastPoint ?: return
+        binding.map.controller.animateTo(GeoPoint(last.latitude, last.longitude))
+    }
+
+    private fun checkPermissionsAndStart() {
+        val needed = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val missing = needed.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            startTracking()
+        } else {
+            permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    private fun startTracking(keepLoadedOverlays: Boolean = false) {
+        TrackSession.clear()
+        for (line in polylines) {
+            binding.map.overlays.remove(line)
+        }
+        polylines.clear()
+        if (!keepLoadedOverlays) {
+            for (poiMarker in poiMarkers) {
+                binding.map.overlays.remove(poiMarker)
+            }
+            poiMarkers.clear()
+            trackPolyline?.let { binding.map.overlays.remove(it) }
+            trackPolyline = null
+        }
+        marker?.let { binding.map.overlays.remove(it) }
+        marker = null
+        binding.buttonFollow.visibility = View.GONE
+        val intent = Intent(this, TrackingService::class.java)
+            .setAction(TrackingService.ACTION_START)
+        ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun showFollowDialog() {
+        val prefs = getSharedPreferences(PREFS_NAV, MODE_PRIVATE)
+        val view = layoutInflater.inflate(R.layout.dialog_follow, null)
+        val voiceCheck = view.findViewById<android.widget.CheckBox>(R.id.checkVoice)
+        voiceCheck.isChecked = prefs.getBoolean(PREF_VOICE, true)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.suivre_titre)
+            .setMessage(R.string.suivre_message)
+            .setView(view)
+            .setPositiveButton(R.string.suivre) { _, _ ->
+                prefs.edit().putBoolean(PREF_VOICE, voiceCheck.isChecked).apply()
+                startNavigation(voiceCheck.isChecked)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun startNavigation(voice: Boolean) {
+        if (navPoints.size < 2) return
+        navMode = true
+        binding.textNav.visibility = View.VISIBLE
+        navigator.start(navPoints, voice)
+        startTracking(keepLoadedOverlays = true)
+    }
+
+    private fun stopTracking() {
+        val intent = Intent(this, TrackingService::class.java)
+            .setAction(TrackingService.ACTION_STOP)
+        startService(intent)
+    }
+
+    private fun saveTrack() {
+        val state = TrackSession.state.value
+        if (state.pointCount < 2) return
+        val points = state.points
+        val pois = state.pois
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            val track = TrackEntity(
+                name = getString(
+                    R.string.default_track_name,
+                    dateFormat.format(Date(points.first().time))
+                ),
+                startTime = points.first().time,
+                endTime = points.last().time,
+                distanceMeters = state.distanceMeters,
+                elevationGainMeters = state.elevationGainMeters,
+                avgSpeedKmh = state.avgSpeedKmh,
+                maxSpeedKmh = state.maxSpeedKmh,
+                durationMs = state.durationMs,
+                gpxPath = null
+            )
+            val dao = AppDatabase.get(this@MainActivity).trackDao()
+            val trackId = dao.insertTrack(track)
+            val savedTrack = track.copy(id = trackId)
+            dao.insertPoints(
+                points.map {
+                    TrackPointEntity(
+                        trackId = trackId,
+                        latitude = it.latitude,
+                        longitude = it.longitude,
+                        altitude = it.altitude,
+                        time = it.time
+                    )
+                }
+            )
+            if (pois.isNotEmpty()) {
+                dao.insertPois(
+                    pois.map {
+                        PoiEntity(
+                            trackId = trackId,
+                            typeId = it.typeId,
+                            latitude = it.latitude,
+                            longitude = it.longitude,
+                            altitude = it.altitude,
+                            time = it.time,
+                            label = it.typeName,
+                            iconKey = it.iconKey
+                        )
+                    }
+                )
+            }
+            val storedPoints = dao.getPoints(trackId)
+            val storedPois = dao.getPois(trackId)
+            GpxExporter.export(this@MainActivity, savedTrack, storedPoints, storedPois)
+            KmlExporter.export(this@MainActivity, savedTrack, storedPoints, storedPois)
+            runOnUiThread {
+                showShareDialogAfterSave(savedTrack, dao)
+            }
+        }
+    }
+
+    private fun showShareDialogAfterSave(track: TrackEntity, dao: TrackDao) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.trace_enregistree)
+            .setMessage(R.string.partager_question)
+            .setPositiveButton(R.string.partager_gpx) { _, _ ->
+                shareTrack(track, dao, ShareUtils.FORMAT_GPX)
+            }
+            .setNeutralButton(R.string.partager_kml) { _, _ ->
+                shareTrack(track, dao, ShareUtils.FORMAT_KML)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        TrackSession.clear()
+    }
+
+    private fun shareTrack(track: TrackEntity, dao: TrackDao, format: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val points = dao.getPoints(track.id)
+            val pois = dao.getPois(track.id)
+            val file = ShareUtils.toShareableFile(
+                this@MainActivity, format, track, points, pois
+            )
+            runOnUiThread {
+                ShareUtils.share(
+                    this@MainActivity,
+                    getString(R.string.partager_titre, track.name),
+                    file
+                )
+            }
+        }
+    }
+
+    private fun displaySavedTrack(trackId: Long) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val dao = AppDatabase.get(this@MainActivity).trackDao()
+            val track = dao.getTrack(trackId) ?: return@launch
+            val points = dao.getPoints(trackId)
+            val pois = dao.getPois(trackId)
+            runOnUiThread {
+                if (points.isEmpty()) return@runOnUiThread
+                navPoints = points.map {
+                    GpsPoint(it.latitude, it.longitude, it.altitude, it.time)
+                }
+                navTotalKm = track.distanceMeters / 1000.0
+                for (line in polylines) {
+                    binding.map.overlays.remove(line)
+                }
+                polylines.clear()
+                trackPolyline?.let { binding.map.overlays.remove(it) }
+                val polyline = Polyline().apply {
+                    outlinePaint.strokeWidth = track.strokeWidth
+                    outlinePaint.color = track.color
+                    setPoints(points.map { GeoPoint(it.latitude, it.longitude) })
+                    binding.map.overlays.add(this)
+                }
+                trackPolyline = polyline
+                for (poiMarker in poiMarkers) {
+                    binding.map.overlays.remove(poiMarker)
+                }
+                poiMarkers.clear()
+                for (poi in pois) {
+                    val poiMarker = Marker(binding.map).apply {
+                        position = GeoPoint(poi.latitude, poi.longitude)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                        title = poi.label
+                        icon = ContextCompat.getDrawable(
+                            this@MainActivity, PoiIcons.iconRes(poi.iconKey)
+                        )
+                        binding.map.overlays.add(this)
+                    }
+                    poiMarkers.add(poiMarker)
+                }
+                val last = points.last()
+                binding.map.controller.setZoom(15.0)
+                binding.map.controller.animateTo(GeoPoint(last.latitude, last.longitude))
+                binding.textDistance.text = getString(
+                    R.string.distance_format, track.distanceMeters / 1000.0
+                )
+                binding.textSpeed.text = getString(R.string.speed_format, 0.0)
+                binding.textAvgSpeed.text = getString(
+                    R.string.speed_avg_format, track.avgSpeedKmh, track.maxSpeedKmh
+                )
+                binding.textElevation.text = getString(
+                    R.string.elevation_format, track.elevationGainMeters
+                )
+                binding.textPointCount.text = getString(R.string.points_format, points.size)
+                binding.buttonSave.isEnabled = false
+                binding.buttonPause.visibility = View.GONE
+                binding.buttonPoi.visibility = View.GONE
+                binding.buttonFollow.visibility =
+                    if (TrackSession.state.value.tracking) View.GONE else View.VISIBLE
+                binding.map.invalidate()
+            }
+        }
+    }
+
+    private fun seedDefaultPoiTypes() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val dao = AppDatabase.get(this@MainActivity).trackDao()
+            if (dao.countPoiTypes() == 0) {
+                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_source), iconKey = "water"))
+                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_sommet), iconKey = "summit"))
+                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_point_de_vue), iconKey = "view"))
+                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_danger), iconKey = "danger"))
+                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_bivouac), iconKey = "camp"))
+                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_restaurant), iconKey = "food"))
+                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_photo), iconKey = "photo"))
+                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_arrivee), iconKey = "flag"))
+            }
+        }
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.menu_main, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        return when (item.itemId) {
+            R.id.action_traces -> {
+                startActivity(Intent(this, TrackListActivity::class.java))
+                true
+            }
+            else -> super.onOptionsItemSelected(item)
+        }
+    }
+
+    override fun onBackPressed() {
+        if (TrackSession.state.value.tracking) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.quitter_titre)
+                .setMessage(R.string.quitter_message)
+                .setPositiveButton(R.string.quitter_ok) { _, _ ->
+                    stopTracking()
+                    TrackSession.clear()
+                    finish()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        binding.map.onResume()
+    }
+
+    override fun onPause() {
+        binding.map.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        navigator.shutdown()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_TRACK_ID = "track_id"
+        private const val PREFS_NAV = "nav_prefs"
+        private const val PREF_VOICE = "voice_enabled"
+    }
+}
