@@ -5,4 +5,8 @@
         android:id="@+id/action_traces"
         android:title="@string/menu_traces"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_offline"
+        android:title="@string/menu_offline"
+        app:showAsAction="never" />
 </menu>

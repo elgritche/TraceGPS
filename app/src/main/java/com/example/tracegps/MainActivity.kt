@@ -36,6 +36,7 @@ import com.example.tracegps.ui.PoiIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.cachemanager.CacheManager
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.overlay.Marker
@@ -496,6 +497,58 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun confirmOfflineDownload() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.menu_offline)
+            .setMessage(R.string.offline_confirmation)
+            .setPositiveButton(android.R.string.ok) { _, _ -> downloadVisibleArea() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * Télécharge en arrière-plan toutes les tuiles de la zone visible
+     * (du zoom actuel - 3 jusqu'au zoom actuel + 2, borné à 12..19)
+     * pour permettre l'affichage de la carte sans connexion Internet.
+     */
+    private fun downloadVisibleArea() {
+        val cacheManager = CacheManager(binding.map)
+        val box = binding.map.boundingBox
+        val currentZoom = binding.map.zoomLevelDouble.toInt()
+        val zoomMin = (currentZoom - 3).coerceIn(12, 19)
+        val zoomMax = (currentZoom + 2).coerceIn(12, 19)
+        Toast.makeText(this, R.string.offline_lancement, Toast.LENGTH_SHORT).show()
+        cacheManager.downloadAreaAsync(
+            this, box, zoomMin, zoomMax,
+            object : CacheManager.CacheManagerCallback {
+                override fun onTaskComplete() {
+                    Toast.makeText(this@MainActivity, R.string.offline_termine, Toast.LENGTH_LONG).show()
+                }
+
+                override fun onTaskFailed(errors: Int) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.offline_echec, errors),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+
+                override fun updateProgress(
+                    progress: Int,
+                    currentZoomLevel: Int,
+                    zoomMin: Int,
+                    zoomMax: Int
+                ) {
+                    // progression silencieuse : la notification de fin suffit
+                }
+
+                override fun downloadStarted() {}
+
+                override fun setPossibleTilesInArea(total: Int) {}
+            }
+        )
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_main, menu)
         return true
@@ -505,6 +558,10 @@ class MainActivity : AppCompatActivity() {
         return when (item.itemId) {
             R.id.action_traces -> {
                 startActivity(Intent(this, TrackListActivity::class.java))
+                true
+            }
+            R.id.action_offline -> {
+                confirmOfflineDownload()
                 true
             }
             else -> super.onOptionsItemSelected(item)

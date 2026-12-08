@@ -27,6 +27,11 @@
     <string name="notification_title">Enregistrement du parcours</string>
     <string name="notification_text">La position GPS est enregistrée en arrière-plan.</string>
     <string name="menu_traces">Mes traces</string>
+    <string name="menu_offline">Cartes hors ligne (télécharger la zone visible)</string>
+    <string name="offline_confirmation">Télécharger la zone visible pour l\'utiliser sans connexion Internet ?\n\nAstuce : dézoomez d\'abord pour couvrir une plus grande zone. Le téléchargement peut représenter plusieurs Mo.</string>
+    <string name="offline_lancement">Téléchargement des cartes hors ligne en cours…</string>
+    <string name="offline_termine">Zone disponible hors ligne ✔</string>
+    <string name="offline_echec">Téléchargement interrompu (%d erreur(s)) — vérifiez votre connexion</string>
     <string name="quitter_titre">Arrêter l\'enregistrement ?</string>
     <string name="quitter_message">Un parcours est en cours d\'enregistrement. Arrêter et quitter sans enregistrer ?</string>
     <string name="quitter_ok">Arrêter</string>
