@@ -14,7 +14,7 @@ interface TrackDao {
     suspend fun insertTrack(track: TrackEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertPoints(points: List<TrackPointEntity>)
+    suspend fun insertPoints(points: List<TrackPointEntity>): List<Long>
 
     @Query("SELECT * FROM tracks ORDER BY startTime DESC")
     fun observeTracks(): Flow<List<TrackEntity>>
@@ -26,34 +26,34 @@ interface TrackDao {
     suspend fun getPoints(trackId: Long): List<TrackPointEntity>
 
     @Query("DELETE FROM track_points WHERE trackId = :trackId")
-    suspend fun deletePoints(trackId: Long)
+    suspend fun deletePoints(trackId: Long): Int
 
     @Update
-    suspend fun updateTrack(track: TrackEntity)
+    suspend fun updateTrack(track: TrackEntity): Int
 
     @Query("DELETE FROM tracks WHERE id = :trackId")
-    suspend fun deleteTrack(trackId: Long)
+    suspend fun deleteTrack(trackId: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPoi(poi: PoiEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertPois(pois: List<PoiEntity>)
+    suspend fun insertPois(pois: List<PoiEntity>): List<Long>
 
     @Query("SELECT * FROM pois WHERE trackId = :trackId ORDER BY time ASC")
     suspend fun getPois(trackId: Long): List<PoiEntity>
 
     @Query("DELETE FROM pois WHERE trackId = :trackId")
-    suspend fun deletePois(trackId: Long)
+    suspend fun deletePois(trackId: Long): Int
 
     @Insert
     suspend fun insertPoiType(type: PoiTypeEntity): Long
 
     @Update
-    suspend fun updatePoiType(type: PoiTypeEntity)
+    suspend fun updatePoiType(type: PoiTypeEntity): Int
 
     @Query("DELETE FROM poi_types WHERE id = :typeId")
-    suspend fun deletePoiType(typeId: Long)
+    suspend fun deletePoiType(typeId: Long): Int
 
     @Query("SELECT * FROM poi_types ORDER BY name ASC")
     fun observePoiTypes(): Flow<List<PoiTypeEntity>>
