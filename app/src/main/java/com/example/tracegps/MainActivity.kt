@@ -93,6 +93,11 @@ class MainActivity : AppCompatActivity() {
         binding.map.minZoomLevel = 3.0
         binding.map.maxZoomLevel = 19.0
         binding.map.controller.setZoom(17.0)
+        // Contournement : sur certains GPU (Adreno + Vulkan/MIUI), le shader de
+        // dessin des tuiles échoue ("Shader compilation failed") et les tuiles
+        // restent invisibles alors qu'elles sont bien en cache. Le rendu logiciel
+        // contourne le GPU pour la carte.
+        binding.map.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
     }
 
     private fun setupButtons() {
