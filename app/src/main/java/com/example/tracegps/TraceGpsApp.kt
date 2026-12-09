@@ -27,6 +27,6 @@ class TraceGpsApp : Application() {
         configuration.osmdroidTileCache = File(base, "tiles")
         configuration.userAgentValue = packageName
         // cache de tuiles généreux pour le mode hors ligne (~512 Mo)
-        configuration.setTileCacheMaxSize(512L * 1024 * 1024)
+        configuration.tileFileSystemCacheMaxBytes = 512L * 1024 * 1024
     }
 }
