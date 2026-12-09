@@ -20,13 +20,28 @@ class TraceGpsApp : Application() {
         val base = File(getExternalFilesDir(null) ?: filesDir, "osmdroid")
         configuration.osmdroidBasePath = base
         configuration.osmdroidTileCache = File(base, "tiles")
-        configuration.userAgentValue = packageName
+        configuration.userAgentValue = userAgent()
         configuration.load(this, PreferenceManager.getDefaultSharedPreferences(this))
         // re-force après load() : load() peut réimporter d'anciennes valeurs des préférences
         configuration.osmdroidBasePath = base
         configuration.osmdroidTileCache = File(base, "tiles")
-        configuration.userAgentValue = packageName
+        configuration.userAgentValue = userAgent()
         // cache de tuiles généreux pour le mode hors ligne (~512 Mo)
         configuration.tileFileSystemCacheMaxBytes = 512L * 1024 * 1024
+    }
+
+    /**
+     * User-Agent conforme à la politique d'usage des tuiles OpenStreetMap :
+     * les identifiants génériques (com.example.*) sont bloqués (HTTP 403,
+     * tuiles "Access blocked"). Format requis par OSM :
+     * NomAppli/version (+URL de contact).
+     */
+    private fun userAgent(): String {
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0"
+        } catch (e: Exception) {
+            "1.0"
+        }
+        return "TraceGPS/$version (+https://github.com/elgritche/TraceGPS)"
     }
 }
