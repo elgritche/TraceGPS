@@ -7,20 +7,26 @@ import java.io.File
 
 /**
  * Classe Application : configure osmdroid AVANT toute création de carte.
- * - User-Agent conforme à la politique d'usage d'OpenStreetMap
- *   (sinon le serveur refuse les tuiles : "not following the usage policy").
- * - Cache de tuiles dans le stockage privé de l'application
- *   (le stockage externe par défaut est interdit depuis Android 10,
- *   ce qui empêche l'affichage des tuiles sur téléphone réel).
+ * - Cache de tuiles dans le stockage privé de l'application (configuré AVANT
+ *   load() pour garantir qu'aucun composant n'utilise l'ancien chemin) :
+ *   le stockage externe par défaut est interdit depuis Android 10.
+ * - User-Agent conforme à la politique d'usage d'OpenStreetMap.
  */
 class TraceGpsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
         val configuration = Configuration.getInstance()
-        configuration.load(this, PreferenceManager.getDefaultSharedPreferences(this))
+        val base = File(getExternalFilesDir(null) ?: filesDir, "osmdroid")
+        configuration.osmdroidBasePath = base
+        configuration.osmdroidTileCache = File(base, "tiles")
         configuration.userAgentValue = packageName
-        configuration.osmdroidBasePath = File(cacheDir, "osmdroid")
-        configuration.osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
+        configuration.load(this, PreferenceManager.getDefaultSharedPreferences(this))
+        // re-force après load() : load() peut réimporter d'anciennes valeurs des préférences
+        configuration.osmdroidBasePath = base
+        configuration.osmdroidTileCache = File(base, "tiles")
+        configuration.userAgentValue = packageName
+        // cache de tuiles généreux pour le mode hors ligne (~512 Mo)
+        configuration.setTileCacheMaxSize(512L * 1024 * 1024)
     }
 }

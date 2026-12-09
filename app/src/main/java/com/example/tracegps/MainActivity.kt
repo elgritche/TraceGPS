@@ -89,6 +89,9 @@ class MainActivity : AppCompatActivity() {
     private fun setupMap() {
         binding.map.setTileSource(TileSourceFactory.MAPNIK)
         binding.map.setMultiTouchControls(true)
+        binding.map.setUseDataConnection(true)
+        binding.map.minZoomLevel = 3.0
+        binding.map.maxZoomLevel = 19.0
         binding.map.controller.setZoom(17.0)
     }
 
@@ -523,6 +526,7 @@ class MainActivity : AppCompatActivity() {
             object : CacheManager.CacheManagerCallback {
                 override fun onTaskComplete() {
                     Toast.makeText(this@MainActivity, R.string.offline_termine, Toast.LENGTH_LONG).show()
+                    binding.map.invalidate()
                 }
 
                 override fun onTaskFailed(errors: Int) {
