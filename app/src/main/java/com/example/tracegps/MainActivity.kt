@@ -37,7 +37,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.cachemanager.CacheManager
+import org.osmdroid.tileprovider.tilesource.IOnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
@@ -89,7 +91,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupMap() {
-        binding.map.setTileSource(TileSourceFactory.MAPNIK)
+        binding.map.setTileSource(osmFranceTileSource())
         binding.map.setMultiTouchControls(true)
         binding.map.setUseDataConnection(true)
         binding.map.minZoomLevel = 3.0
@@ -101,6 +103,21 @@ class MainActivity : AppCompatActivity() {
         // contourne le GPU pour la carte.
         binding.map.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
     }
+
+    /**
+     * Serveur de tuiles communautaire OSM-France (même style carto que Mapnik).
+     * Utilisé en remplacement de tile.openstreetmap.org : le serveur officiel
+     * bloque agressivement les applications (403 "Access blocked") dès que
+     * l'usage s'écarte de sa politique très stricte, y compris avec un
+     * User-Agent conforme. OSM-France est plus adapté aux applis de suivi GPS.
+     */
+    private fun osmFranceTileSource(): IOnlineTileSourceBase = XYTileSource(
+        "OSM-France",
+        0, 19,
+        256,
+        ".png",
+        arrayOf("https://tile.openstreetmap.fr/osmfr/")
+    )
 
     private fun setupButtons() {
         binding.buttonToggle.setOnClickListener {
