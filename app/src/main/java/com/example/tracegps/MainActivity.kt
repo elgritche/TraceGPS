@@ -71,7 +71,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Configuration.getInstance().userAgentValue = packageName
+        // NB : le User-Agent osmdroid est défini UNE SEULE FOIS dans TraceGpsApp
+        // (format conforme OSM). Ne PAS le réécraser ici avec packageName :
+        // les identifiants génériques com.example.* sont bloqués par OpenStreetMap.
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)

@@ -38,14 +38,14 @@ class TraceGpsApp : Application() {
      */
     private fun purgeStaleTileCache() {
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-        if (prefs.getBoolean("tile_cache_purged_v2", false)) return
+        if (prefs.getBoolean("tile_cache_purged_v3", false)) return
         try {
             File(getExternalFilesDir(null) ?: filesDir, "osmdroid").deleteRecursively()
             File(cacheDir, "osmdroid").deleteRecursively()
         } catch (e: Exception) {
             // échec de purge non bloquant : le cache sera recréé proprement
         }
-        prefs.edit().putBoolean("tile_cache_purged_v2", true).apply()
+        prefs.edit().putBoolean("tile_cache_purged_v3", true).apply()
     }
 
     /**
