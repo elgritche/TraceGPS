@@ -13,6 +13,10 @@ object PoiIcons {
         "food" to R.drawable.ic_poi_food,
         "photo" to R.drawable.ic_poi_photo,
         "flag" to R.drawable.ic_poi_flag,
+        "parking" to R.drawable.ic_poi_parking,
+        "tree" to R.drawable.ic_poi_tree,
+        "spot" to R.drawable.ic_poi_spot,
+        "bridge" to R.drawable.ic_poi_bridge,
         "marker" to R.drawable.ic_poi_marker
     )
 

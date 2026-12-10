@@ -512,19 +512,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private companion object {
+        /** Version du jeu de types de POI par défaut (incrémenter pour déployer une nouvelle liste). */
+        const val POI_SEED_VERSION = 2
+    }
+
+    private fun defaultPoiTypes(): List<PoiTypeEntity> = listOf(
+        PoiTypeEntity(name = getString(R.string.poi_type_source), iconKey = "water"),
+        PoiTypeEntity(name = getString(R.string.poi_type_point_de_vue), iconKey = "view"),
+        PoiTypeEntity(name = getString(R.string.poi_type_danger), iconKey = "danger"),
+        PoiTypeEntity(name = getString(R.string.poi_type_bivouac), iconKey = "camp"),
+        PoiTypeEntity(name = getString(R.string.poi_type_photo), iconKey = "photo"),
+        PoiTypeEntity(name = getString(R.string.poi_type_parking), iconKey = "parking"),
+        PoiTypeEntity(name = getString(R.string.poi_type_arbre), iconKey = "tree"),
+        PoiTypeEntity(name = getString(R.string.poi_type_spot), iconKey = "spot"),
+        PoiTypeEntity(name = getString(R.string.poi_type_passerelle), iconKey = "bridge")
+    )
+
     private fun seedDefaultPoiTypes() {
         lifecycleScope.launch(Dispatchers.IO) {
             val dao = AppDatabase.get(this@MainActivity).trackDao()
-            if (dao.countPoiTypes() == 0) {
-                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_source), iconKey = "water"))
-                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_sommet), iconKey = "summit"))
-                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_point_de_vue), iconKey = "view"))
-                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_danger), iconKey = "danger"))
-                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_bivouac), iconKey = "camp"))
-                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_restaurant), iconKey = "food"))
-                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_photo), iconKey = "photo"))
-                dao.insertPoiType(PoiTypeEntity(name = getString(R.string.poi_type_arrivee), iconKey = "flag"))
+            val prefs = getSharedPreferences("seed_prefs", MODE_PRIVATE)
+            val seedVersion = prefs.getInt("poi_seed_version", 0)
+            if (seedVersion >= POI_SEED_VERSION) return@launch
+            if (seedVersion == 0 && dao.countPoiTypes() == 0) {
+                // Installation neuve : insérer la liste complète
+                defaultPoiTypes().forEach { dao.insertPoiType(it) }
+            } else {
+                // Mise à niveau : ajouter les nouveaux types, retirer les obsolètes
+                // (sauf s'ils sont référencés par des POI enregistrés)
+                val defaults = defaultPoiTypes()
+                val existing = dao.getPoiTypes()
+                val existingNames = existing.map { it.name }.toSet()
+                defaults.filter { it.name !in existingNames }.forEach { dao.insertPoiType(it) }
+                val defaultNames = defaults.map { it.name }.toSet()
+                existing
+                    .filter { it.name !in defaultNames }
+                    .filter { dao.countPoisOfType(it.id) == 0 }
+                    .forEach { dao.deletePoiType(it.id) }
             }
+            prefs.edit().putInt("poi_seed_version", POI_SEED_VERSION).apply()
         }
     }
 

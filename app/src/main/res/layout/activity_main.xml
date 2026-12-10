@@ -126,7 +126,7 @@
                 android:layout_marginEnd="12dp"
                 android:contentDescription="@string/centrer"
                 android:src="@drawable/ic_my_location"
-                app:backgroundTint="@color/toolbar_bg"
+                app:backgroundTint="@color/button_bg"
                 app:tint="@color/white" />
 
             <Button
@@ -138,7 +138,9 @@
                 android:insetLeft="0dp"
                 android:insetRight="0dp"
                 android:text="@string/demarrer"
-                android:textSize="12sp" />
+                android:textColor="@color/white"
+                android:textSize="12sp"
+                app:backgroundTint="@color/button_bg" />
 
             <Button
                 android:id="@+id/buttonPause"
@@ -149,8 +151,10 @@
                 android:insetLeft="0dp"
                 android:insetRight="0dp"
                 android:text="@string/pause"
+                android:textColor="@color/white"
                 android:textSize="12sp"
-                android:visibility="gone" />
+                android:visibility="gone"
+                app:backgroundTint="@color/button_bg" />
 
             <Button
                 android:id="@+id/buttonPoi"
@@ -161,8 +165,10 @@
                 android:insetLeft="0dp"
                 android:insetRight="0dp"
                 android:text="@string/poi_bouton"
+                android:textColor="@color/white"
                 android:textSize="12sp"
-                android:visibility="gone" />
+                android:visibility="gone"
+                app:backgroundTint="@color/button_bg" />
 
             <Button
                 android:id="@+id/buttonSave"
@@ -173,7 +179,9 @@
                 android:insetRight="0dp"
                 android:enabled="false"
                 android:text="@string/enregistrer"
-                android:textSize="12sp" />
+                android:textColor="@color/white"
+                android:textSize="12sp"
+                app:backgroundTint="@color/button_bg" />
         </LinearLayout>
 
         <Button
@@ -183,7 +191,9 @@
             android:layout_marginTop="8dp"
             android:enabled="true"
             android:text="@string/suivre"
+            android:textColor="@color/white"
             android:visibility="gone"
+            app:backgroundTint="@color/button_bg"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/buttonsRow" />
