@@ -48,7 +48,7 @@ object PoiDialogs {
                         showManager(activity, dao) { showTypePicker(activity, dao, onPicked) }
                     }
                     .setNegativeButton(android.R.string.cancel, null)
-                    .show()
+                    .showLightButtons()
             }
         }
     }
@@ -79,7 +79,7 @@ object PoiDialogs {
                         showEditor(activity, dao, null) { showManager(activity, dao, onClosed) }
                     }
                     .setNegativeButton(android.R.string.cancel) { _, _ -> onClosed() }
-                    .show()
+                    .showLightButtons()
             }
         }
     }
@@ -167,7 +167,7 @@ object PoiDialogs {
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .showLightButtons()
     }
 
     private fun showEditor(
@@ -242,7 +242,21 @@ object PoiDialogs {
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .showLightButtons()
+    }
+
+    /**
+     * Affiche la boîte de dialogue en coloriant les textes des boutons du bas
+     * (positif/négatif/neutre) en blanc : le AlertDialog système les rend
+     * sombres, illisibles sur le thème sombre de l'application.
+     */
+    private fun AlertDialog.Builder.showLightButtons(): AlertDialog {
+        val dialog = show()
+        val white = android.graphics.Color.WHITE
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(white)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(white)
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(white)
+        return dialog
     }
 
     private fun dp(context: Context, value: Int): Int =
