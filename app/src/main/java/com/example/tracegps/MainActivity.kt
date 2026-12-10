@@ -37,7 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.cachemanager.CacheManager
-import org.osmdroid.tileprovider.tilesource.IOnlineTileSourceBase
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity() {
      * l'usage s'écarte de sa politique très stricte, y compris avec un
      * User-Agent conforme. OSM-France est plus adapté aux applis de suivi GPS.
      */
-    private fun osmFranceTileSource(): IOnlineTileSourceBase = XYTileSource(
+    private fun osmFranceTileSource(): OnlineTileSourceBase = XYTileSource(
         "OSM-France",
         0, 19,
         256,
