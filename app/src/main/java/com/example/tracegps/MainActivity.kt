@@ -516,15 +516,17 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * Télécharge en arrière-plan toutes les tuiles de la zone visible
-     * (du zoom actuel - 3 jusqu'au zoom actuel + 2, borné à 12..19)
+     * (du zoom actuel - 1 jusqu'au zoom actuel + 1, borné à 13..17)
      * pour permettre l'affichage de la carte sans connexion Internet.
+     * Plage volontairement limitée : OSM interdit le téléchargement massif
+     * (bulk downloading), qui déclenche un blocage temporaire de l'adresse IP.
      */
     private fun downloadVisibleArea() {
         val cacheManager = CacheManager(binding.map)
         val box = binding.map.boundingBox
         val currentZoom = binding.map.zoomLevelDouble.toInt()
-        val zoomMin = (currentZoom - 3).coerceIn(12, 19)
-        val zoomMax = (currentZoom + 2).coerceIn(12, 19)
+        val zoomMin = (currentZoom - 1).coerceIn(13, 17)
+        val zoomMax = (currentZoom + 1).coerceIn(13, 17)
         Toast.makeText(this, R.string.offline_lancement, Toast.LENGTH_SHORT).show()
         cacheManager.downloadAreaAsync(
             this, box, zoomMin, zoomMax,
