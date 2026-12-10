@@ -512,11 +512,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private companion object {
-        /** Version du jeu de types de POI par défaut (incrémenter pour déployer une nouvelle liste). */
-        const val POI_SEED_VERSION = 2
-    }
-
     private fun defaultPoiTypes(): List<PoiTypeEntity> = listOf(
         PoiTypeEntity(name = getString(R.string.poi_type_source), iconKey = "water"),
         PoiTypeEntity(name = getString(R.string.poi_type_point_de_vue), iconKey = "view"),
@@ -663,6 +658,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_TRACK_ID = "track_id"
+        /** Version du jeu de types de POI par défaut (incrémenter pour déployer une nouvelle liste). */
+        private const val POI_SEED_VERSION = 2
         private const val PREFS_NAV = "nav_prefs"
         private const val PREF_VOICE = "voice_enabled"
     }
