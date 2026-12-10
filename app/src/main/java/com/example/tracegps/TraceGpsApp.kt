@@ -28,6 +28,24 @@ class TraceGpsApp : Application() {
         configuration.userAgentValue = userAgent()
         // cache de tuiles généreux pour le mode hors ligne (~512 Mo)
         configuration.tileFileSystemCacheMaxBytes = 512L * 1024 * 1024
+        purgeStaleTileCache()
+    }
+
+    /**
+     * Supprime une seule fois le cache de tuiles des versions précédentes :
+     * il peut contenir des tuiles "Access blocked" (images de refus HTTP 403
+     * mises en cache par osmdroid avant la correction du User-Agent).
+     */
+    private fun purgeStaleTileCache() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        if (prefs.getBoolean("tile_cache_purged_v2", false)) return
+        try {
+            File(getExternalFilesDir(null) ?: filesDir, "osmdroid").deleteRecursively()
+            File(cacheDir, "osmdroid").deleteRecursively()
+        } catch (e: Exception) {
+            // échec de purge non bloquant : le cache sera recréé proprement
+        }
+        prefs.edit().putBoolean("tile_cache_purged_v2", true).apply()
     }
 
     /**
