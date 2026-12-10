@@ -116,7 +116,11 @@ class MainActivity : AppCompatActivity() {
         0, 19,
         256,
         ".png",
-        arrayOf("https://tile.openstreetmap.fr/osmfr/")
+        arrayOf(
+            "https://a.tile.openstreetmap.fr/osmfr/",
+            "https://b.tile.openstreetmap.fr/osmfr/",
+            "https://c.tile.openstreetmap.fr/osmfr/"
+        )
     )
 
     private fun setupButtons() {
