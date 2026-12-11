@@ -14,7 +14,9 @@ object TrackSession {
         val latitude: Double,
         val longitude: Double,
         val altitude: Double,
-        val time: Long
+        val time: Long,
+        /** Commentaire personnalisé (sinon le nom du type est utilisé). */
+        val label: String? = null
     )
 
     data class State(
@@ -101,6 +103,18 @@ object TrackSession {
         val current = _state.value
         if (!current.tracking) return
         _state.value = current.copy(pois = current.pois + poi)
+    }
+
+    fun removePoi(poi: SessionPoi) {
+        val current = _state.value
+        _state.value = current.copy(pois = current.pois.filterNot { it == poi })
+    }
+
+    fun updatePoiLabel(poi: SessionPoi, label: String) {
+        val current = _state.value
+        _state.value = current.copy(
+            pois = current.pois.map { if (it == poi) it.copy(label = label) else it }
+        )
     }
 
     fun stop() {

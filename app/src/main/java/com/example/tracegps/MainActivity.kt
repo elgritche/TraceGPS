@@ -73,6 +73,7 @@ class MainActivity : AppCompatActivity() {
     // Radars chargés depuis un fichier KML (menu ⋮ → Radars)
     private var radars: List<ImportedPoi> = emptyList()
     private val lastRadarWarnTimes = mutableMapOf<String, Long>()
+    private val radarMarkers = mutableListOf<Marker>()
 
     private val radarLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -435,7 +436,7 @@ class MainActivity : AppCompatActivity() {
                             longitude = it.longitude,
                             altitude = it.altitude,
                             time = it.time,
-                            label = it.typeName,
+                            label = it.label ?: it.typeName,
                             iconKey = it.iconKey
                         )
                     }
@@ -743,6 +744,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.LENGTH_LONG
                 ).show()
             }
+            redrawRadars()
         } catch (e: Exception) {
             Toast.makeText(this, R.string.radars_aucun, Toast.LENGTH_SHORT).show()
         }
@@ -753,9 +755,29 @@ class MainActivity : AppCompatActivity() {
         if (!file.exists()) return
         try {
             radars = parseRadarFile(file)
+            redrawRadars()
         } catch (_: Exception) {
             radars = emptyList()
         }
+    }
+
+    /** Affiche un marqueur (icône radar) sur la carte pour chaque radar chargé. */
+    private fun redrawRadars() {
+        for (marker in radarMarkers) {
+            binding.map.overlays.remove(marker)
+        }
+        radarMarkers.clear()
+        for (radar in radars) {
+            val marker = Marker(binding.map).apply {
+                position = GeoPoint(radar.latitude, radar.longitude)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                title = radar.label
+                icon = ContextCompat.getDrawable(this@MainActivity, R.drawable.ic_radar)
+            }
+            binding.map.overlays.add(marker)
+            radarMarkers.add(marker)
+        }
+        binding.map.invalidate()
     }
 
     private fun parseRadarFile(file: File): List<ImportedPoi> {
@@ -822,7 +844,12 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             R.id.action_pois -> {
-                if (currentTrackId == -1L) {
+                if (TrackSession.state.value.tracking) {
+                    // Pendant un enregistrement : POI de la session (non encore sauvegardés)
+                    PoiDialogs.showSessionPoiList(this, TrackSession.state.value.pois) {
+                        redrawPois(TrackSession.state.value.pois)
+                    }
+                } else if (currentTrackId == -1L) {
                     Toast.makeText(this, R.string.poi_liste_requiere, Toast.LENGTH_SHORT).show()
                 } else {
                     PoiDialogs.showPoiList(
