@@ -51,7 +51,8 @@
                 android:insetLeft="0dp"
                 android:insetRight="0dp"
                 android:text="@string/afficher"
-                android:textSize="11sp" />
+                android:textSize="11sp"
+                android:textColor="@color/white" />
 
             <Button
                 android:id="@+id/buttonExport"
@@ -63,7 +64,8 @@
                 android:insetLeft="0dp"
                 android:insetRight="0dp"
                 android:text="@string/exporter"
-                android:textSize="11sp" />
+                android:textSize="11sp"
+                android:textColor="@color/white" />
 
             <Button
                 android:id="@+id/buttonShare"
@@ -75,7 +77,8 @@
                 android:insetLeft="0dp"
                 android:insetRight="0dp"
                 android:text="@string/partager"
-                android:textSize="11sp" />
+                android:textSize="11sp"
+                android:textColor="@color/white" />
 
             <Button
                 android:id="@+id/buttonDelete"
@@ -86,7 +89,8 @@
                 android:insetLeft="0dp"
                 android:insetRight="0dp"
                 android:text="@string/supprimer"
-                android:textSize="11sp" />
+                android:textSize="11sp"
+                android:textColor="@color/white" />
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

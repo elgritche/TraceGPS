@@ -88,4 +88,18 @@
     <string name="partager_titre">Partager %1$s</string>
     <string name="exporter_format_titre">Format d\'export</string>
     <string name="partager_format_titre">Format à partager</string>
+    <string name="menu_pois">Liste des POI</string>
+    <string name="menu_radars">Radars : charger un fichier KML</string>
+    <string name="radars_charges">%d radar(s) chargé(s) — alerte vocale sous 500 m</string>
+    <string name="radars_aucun">Aucun radar trouvé (KML attendu)</string>
+    <string name="radar_proche">Attention, radar à %d mètres</string>
+    <string name="radar_toast">Radar %1$s — %2$d m</string>
+    <string name="poi_liste_titre">Points d\'intérêt</string>
+    <string name="poi_liste_vide">Aucun POI sur cette trace</string>
+    <string name="poi_liste_requiere">Enregistrez ou importez d\'abord une trace</string>
+    <string name="poi_sans_nom">POI</string>
+    <string name="poi_commentaire">Commentaire</string>
+    <string name="poi_modifier_commentaire">Modifier le POI</string>
+    <string name="poi_supprimer_titre">Supprimer le POI</string>
+    <string name="poi_supprimer_message">Supprimer "%1$s" ?</string>
 </resources>

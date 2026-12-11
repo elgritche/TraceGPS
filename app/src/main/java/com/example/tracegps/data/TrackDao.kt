@@ -46,6 +46,12 @@ interface TrackDao {
     @Query("DELETE FROM pois WHERE trackId = :trackId")
     suspend fun deletePois(trackId: Long): Int
 
+    @Update
+    suspend fun updatePoi(poi: PoiEntity): Int
+
+    @Query("DELETE FROM pois WHERE id = :poiId")
+    suspend fun deletePoi(poiId: Long): Int
+
     @Insert
     suspend fun insertPoiType(type: PoiTypeEntity): Long
 

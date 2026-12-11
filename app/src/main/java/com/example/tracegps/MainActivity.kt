@@ -3,6 +3,7 @@ package com.example.tracegps
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Menu
@@ -27,6 +28,8 @@ import com.example.tracegps.databinding.ActivityMainBinding
 import com.example.tracegps.export.GpxExporter
 import com.example.tracegps.export.KmlExporter
 import com.example.tracegps.export.ShareUtils
+import com.example.tracegps.importer.ImportedPoi
+import com.example.tracegps.importer.KmlImporter
 import com.example.tracegps.navigation.Navigator
 import com.example.tracegps.service.TrackSession
 import com.example.tracegps.service.TrackSession.SessionPoi
@@ -40,9 +43,11 @@ import org.osmdroid.tileprovider.cachemanager.CacheManager
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -57,7 +62,18 @@ class MainActivity : AppCompatActivity() {
     private var navMode = false
     private var navPoints: List<GpsPoint> = emptyList()
     private var navTotalKm = 0.0
+    private var currentTrackId = -1L
     private val navigator = Navigator(this)
+
+    // Radars chargés depuis un fichier KML (menu ⋮ → Radars)
+    private var radars: List<ImportedPoi> = emptyList()
+    private val lastRadarWarnTimes = mutableMapOf<String, Long>()
+
+    private val radarLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let { loadRadarsFromUri(it) }
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -84,6 +100,7 @@ class MainActivity : AppCompatActivity() {
         setupButtons()
         observeSession()
         seedDefaultPoiTypes()
+        loadSavedRadars()
         val trackId = intent.getLongExtra(EXTRA_TRACK_ID, -1L)
         if (trackId != -1L) {
             displaySavedTrack(trackId)
@@ -196,6 +213,9 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
+        }
+        if (state.tracking) {
+            state.lastPoint?.let { checkRadars(it) }
         }
         binding.buttonToggle.setText(
             if (state.tracking) R.string.arreter else R.string.demarrer
@@ -456,6 +476,7 @@ class MainActivity : AppCompatActivity() {
             val pois = dao.getPois(trackId)
             runOnUiThread {
                 if (points.isEmpty()) return@runOnUiThread
+                currentTrackId = trackId
                 navPoints = points.map {
                     GpsPoint(it.latitude, it.longitude, it.altitude, it.time)
                 }
@@ -488,9 +509,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     poiMarkers.add(poiMarker)
                 }
-                val last = points.last()
-                binding.map.controller.setZoom(15.0)
-                binding.map.controller.animateTo(GeoPoint(last.latitude, last.longitude))
+                // Zoom automatique sur l'ensemble de la trace (bounding box)
+                val box = BoundingBox.fromGeoPoints(points.map { GeoPoint(it.latitude, it.longitude) })
+                binding.map.post {
+                    binding.map.zoomToBoundingBox(box.increaseByScale(1.2f), false)
+                }
                 binding.textDistance.text = getString(
                     R.string.distance_format, track.distanceMeters / 1000.0
                 )
@@ -605,6 +628,91 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // ---------- Radars (fichier KML de points) ----------
+
+    private fun loadRadarsFromUri(uri: Uri) {
+        try {
+            val dest = File(filesDir, "radars.kml")
+            contentResolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { output -> input.copyTo(output) }
+            } ?: run {
+                Toast.makeText(this, R.string.radars_aucun, Toast.LENGTH_SHORT).show()
+                return
+            }
+            radars = parseRadarFile(dest)
+            lastRadarWarnTimes.clear()
+            if (radars.isEmpty()) {
+                Toast.makeText(this, R.string.radars_aucun, Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(
+                    this,
+                    getString(R.string.radars_charges, radars.size),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, R.string.radars_aucun, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun loadSavedRadars() {
+        val file = File(filesDir, "radars.kml")
+        if (!file.exists()) return
+        try {
+            radars = parseRadarFile(file)
+        } catch (_: Exception) {
+            radars = emptyList()
+        }
+    }
+
+    private fun parseRadarFile(file: File): List<ImportedPoi> {
+        val result = file.inputStream().use { input ->
+            KmlImporter.parse(input, "radars")
+        }
+        if (result.pois.isNotEmpty()) return result.pois
+        // KML de points simples : chaque Point devient un radar nommé
+        return result.points.map { point ->
+            ImportedPoi(
+                latitude = point.latitude,
+                longitude = point.longitude,
+                altitude = point.altitude,
+                time = point.time,
+                label = "Radar"
+            )
+        }
+    }
+
+    private fun checkRadars(point: GpsPoint) {
+        if (radars.isEmpty()) return
+        val now = System.currentTimeMillis()
+        for (radar in radars) {
+            val distance = distanceMeters(
+                point.latitude, point.longitude, radar.latitude, radar.longitude
+            )
+            if (distance > RADAR_RADIUS_M) continue
+            val key = "%.5f,%.5f".format(radar.latitude, radar.longitude)
+            val lastWarn = lastRadarWarnTimes[key] ?: 0L
+            if (now - lastWarn < RADAR_COOLDOWN_MS) continue
+            lastRadarWarnTimes[key] = now
+            navigator.speakNow(getString(R.string.radar_proche, distance.toInt()))
+            Toast.makeText(
+                this,
+                getString(R.string.radar_toast, radar.label, distance.toInt()),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2)
+        return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_main, menu)
         return true
@@ -618,6 +726,22 @@ class MainActivity : AppCompatActivity() {
             }
             R.id.action_offline -> {
                 confirmOfflineDownload()
+                true
+            }
+            R.id.action_pois -> {
+                if (currentTrackId == -1L) {
+                    Toast.makeText(this, R.string.poi_liste_requiere, Toast.LENGTH_SHORT).show()
+                } else {
+                    PoiDialogs.showPoiList(
+                        this,
+                        AppDatabase.get(this).trackDao(),
+                        currentTrackId
+                    ) { displaySavedTrack(currentTrackId) }
+                }
+                true
+            }
+            R.id.action_radars -> {
+                radarLauncher.launch(arrayOf("*/*"))
                 true
             }
             else -> super.onOptionsItemSelected(item)
@@ -662,5 +786,7 @@ class MainActivity : AppCompatActivity() {
         private const val POI_SEED_VERSION = 2
         private const val PREFS_NAV = "nav_prefs"
         private const val PREF_VOICE = "voice_enabled"
+        private const val RADAR_RADIUS_M = 500
+        private const val RADAR_COOLDOWN_MS = 60_000L
     }
 }

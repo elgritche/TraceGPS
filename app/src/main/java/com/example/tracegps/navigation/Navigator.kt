@@ -97,6 +97,15 @@ class Navigator(private val context: Context) {
         tts?.speak(text, TextToSpeech.QUEUE_ADD, null, text.hashCode().toString())
     }
 
+    /**
+     * Annonce vocale immédiate, indépendante du réglage de la navigation
+     * (utilisé par exemple pour les alertes radar).
+     */
+    fun speakNow(text: String) {
+        if (!ttsReady) return
+        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "radar_${System.currentTimeMillis()}")
+    }
+
     fun stop() {
         tts?.stop()
     }

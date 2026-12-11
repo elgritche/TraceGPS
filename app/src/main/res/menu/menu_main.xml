@@ -9,4 +9,12 @@
         android:id="@+id/action_offline"
         android:title="@string/menu_offline"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_pois"
+        android:title="@string/menu_pois"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_radars"
+        android:title="@string/menu_radars"
+        app:showAsAction="never" />
 </menu>

@@ -17,6 +17,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.tracegps.R
+import com.example.tracegps.data.PoiEntity
 import com.example.tracegps.data.PoiTypeEntity
 import com.example.tracegps.data.TrackDao
 import kotlinx.coroutines.Dispatchers
@@ -242,6 +243,173 @@ object PoiDialogs {
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
+            .showLightButtons()
+    }
+
+    /** Dialogue de liste courant, pour le rafraîchir après une modification. */
+    private var currentListDialog: AlertDialog? = null
+
+    /**
+     * Liste tous les POI d'une trace avec édition du commentaire et suppression.
+     */
+    fun showPoiList(
+        activity: AppCompatActivity,
+        dao: TrackDao,
+        trackId: Long,
+        onChanged: () -> Unit
+    ) {
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            val pois = dao.getPois(trackId)
+            activity.runOnUiThread {
+                currentListDialog?.dismiss()
+                renderPoiList(activity, dao, trackId, pois, onChanged)
+            }
+        }
+    }
+
+    private fun renderPoiList(
+        activity: AppCompatActivity,
+        dao: TrackDao,
+        trackId: Long,
+        pois: List<PoiEntity>,
+        onChanged: () -> Unit
+    ) {
+        val container = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 8), 0)
+        }
+        if (pois.isEmpty()) {
+            container.addView(TextView(activity).apply {
+                text = activity.getString(R.string.poi_liste_vide)
+                setTextColor(android.graphics.Color.WHITE)
+                setPadding(0, dp(activity, 12), 0, dp(activity, 12))
+            })
+        } else {
+            pois.forEach { poi -> container.addView(buildPoiListRow(activity, dao, trackId, poi, onChanged)) }
+        }
+        val scroll = ScrollView(activity).apply { addView(container) }
+        currentListDialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.poi_liste_titre)
+            .setView(scroll)
+            .setPositiveButton(android.R.string.ok, null)
+            .showLightButtons()
+    }
+
+    private fun buildPoiListRow(
+        activity: AppCompatActivity,
+        dao: TrackDao,
+        trackId: Long,
+        poi: PoiEntity,
+        onChanged: () -> Unit
+    ): View {
+        val density = activity.resources.displayMetrics.density
+        fun dpx(v: Int) = (v * density).toInt()
+
+        val icon = ImageView(activity).apply {
+            setImageResource(PoiIcons.iconRes(poi.iconKey))
+            layoutParams = LinearLayout.LayoutParams(dpx(32), dpx(32)).apply {
+                gravity = Gravity.CENTER_VERTICAL
+            }
+        }
+
+        val label = TextView(activity).apply {
+            text = if (poi.label.isBlank()) activity.getString(R.string.poi_sans_nom) else poi.label
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        val coords = TextView(activity).apply {
+            text = "%.5f, %.5f".format(poi.latitude, poi.longitude)
+            setTextColor(ContextCompat.getColor(activity, R.color.text_secondary))
+            textSize = 12f
+        }
+        val textCol = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label)
+            addView(coords)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dpx(12)
+            }
+        }
+
+        fun editButton(iconRes: Int, onClick: (View) -> Unit): ImageButton {
+            val typed = activity.theme.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
+            val bg = typed.getDrawable(0)
+            typed.recycle()
+            return ImageButton(activity).apply {
+                setImageResource(iconRes)
+                background = bg
+                layoutParams = LinearLayout.LayoutParams(dpx(40), dpx(40)).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                setOnClickListener(onClick)
+            }
+        }
+
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dpx(6), 0, dpx(6))
+            gravity = Gravity.CENTER_VERTICAL
+            addView(icon)
+            addView(textCol)
+            addView(editButton(android.R.drawable.ic_menu_edit) {
+                editPoiComment(activity, dao, trackId, poi, onChanged)
+            })
+            addView(editButton(android.R.drawable.ic_menu_delete) {
+                confirmPoiDelete(activity, dao, trackId, poi, onChanged)
+            })
+        }
+    }
+
+    private fun editPoiComment(
+        activity: AppCompatActivity,
+        dao: TrackDao,
+        trackId: Long,
+        poi: PoiEntity,
+        onChanged: () -> Unit
+    ) {
+        val input = EditText(activity).apply {
+            setText(poi.label)
+            hint = activity.getString(R.string.poi_commentaire)
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.poi_modifier_commentaire)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val newLabel = input.text.toString().trim()
+                activity.lifecycleScope.launch(Dispatchers.IO) {
+                    dao.updatePoi(poi.copy(label = newLabel))
+                    activity.runOnUiThread {
+                        onChanged()
+                        showPoiList(activity, dao, trackId, onChanged)
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .showLightButtons()
+    }
+
+    private fun confirmPoiDelete(
+        activity: AppCompatActivity,
+        dao: TrackDao,
+        trackId: Long,
+        poi: PoiEntity,
+        onChanged: () -> Unit
+    ) {
+        val name = if (poi.label.isBlank()) activity.getString(R.string.poi_sans_nom) else poi.label
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.poi_supprimer_titre)
+            .setMessage(activity.getString(R.string.poi_supprimer_message, name))
+            .setPositiveButton(android.R.string.yes) { _, _ ->
+                activity.lifecycleScope.launch(Dispatchers.IO) {
+                    dao.deletePoi(poi.id)
+                    activity.runOnUiThread {
+                        onChanged()
+                        showPoiList(activity, dao, trackId, onChanged)
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.no, null)
             .showLightButtons()
     }
 
