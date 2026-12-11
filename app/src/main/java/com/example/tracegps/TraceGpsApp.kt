@@ -3,6 +3,7 @@ package com.example.tracegps
 import android.app.Application
 import android.preference.PreferenceManager
 import org.osmdroid.config.Configuration
+import org.osmdroid.mapsforge.MapsForgeTileSource
 import java.io.File
 
 /**
@@ -29,6 +30,9 @@ class TraceGpsApp : Application() {
         // cache de tuiles généreux pour le mode hors ligne (~512 Mo)
         configuration.tileFileSystemCacheMaxBytes = 512L * 1024 * 1024
         purgeStaleTileCache()
+        // Obligatoire UNE FOIS avant tout usage de MapsForgeTileSource.createFromFiles()
+        // (initialise la fabrique graphique du moteur de rendu vectoriel)
+        MapsForgeTileSource.createInstance(this)
     }
 
     /**

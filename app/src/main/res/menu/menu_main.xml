@@ -17,4 +17,12 @@
         android:id="@+id/action_radars"
         android:title="@string/menu_radars"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_vector_load"
+        android:title="@string/menu_vector_load"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_online"
+        android:title="@string/menu_online"
+        app:showAsAction="never" />
 </menu>

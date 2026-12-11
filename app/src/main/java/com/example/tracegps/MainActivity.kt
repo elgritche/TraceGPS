@@ -31,6 +31,7 @@ import com.example.tracegps.export.ShareUtils
 import com.example.tracegps.importer.ImportedPoi
 import com.example.tracegps.importer.KmlImporter
 import com.example.tracegps.navigation.Navigator
+import org.mapsforge.map.rendertheme.InternalRenderTheme
 import com.example.tracegps.service.TrackSession
 import com.example.tracegps.service.TrackSession.SessionPoi
 import com.example.tracegps.service.TrackingService
@@ -39,12 +40,16 @@ import com.example.tracegps.ui.PoiIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
+import org.osmdroid.mapsforge.MapsForgeTileProvider
+import org.osmdroid.mapsforge.MapsForgeTileSource
+import org.osmdroid.tileprovider.MapTileProviderBasic
 import org.osmdroid.tileprovider.cachemanager.CacheManager
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.SimpleRegisterReceiver
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import java.io.File
@@ -75,6 +80,15 @@ class MainActivity : AppCompatActivity() {
         uri?.let { loadRadarsFromUri(it) }
     }
 
+    // Carte vectorielle Mapsforge (.map hors ligne)
+    private var vectorActive = false
+
+    private val vectorMapLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let { importVectorMap(it) }
+    }
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -101,6 +115,7 @@ class MainActivity : AppCompatActivity() {
         observeSession()
         seedDefaultPoiTypes()
         loadSavedRadars()
+        applyVectorMapIfSaved()
         val trackId = intent.getLongExtra(EXTRA_TRACK_ID, -1L)
         if (trackId != -1L) {
             displaySavedTrack(trackId)
@@ -628,6 +643,84 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // ---------- Carte vectorielle Mapsforge (.map hors ligne) ----------
+
+    /** Ré-active la dernière carte vectorielle chargée, si présente. */
+    private fun applyVectorMapIfSaved() {
+        val path = getSharedPreferences(PREFS_MAIN, MODE_PRIVATE).getString(KEY_VECTOR_MAP, null)
+            ?: return
+        val file = File(path)
+        if (file.exists()) {
+            try {
+                activateVectorMap(file)
+            } catch (_: Exception) {
+                vectorActive = false
+            }
+        }
+    }
+
+    /**
+     * Copie le fichier .map choisi dans le stockage privé de l'application
+     * (un URI content:// ne peut pas être ouvert par Mapsforge directement),
+     * puis active le rendu vectoriel.
+     */
+    private fun importVectorMap(uri: Uri) {
+        Toast.makeText(this, R.string.map_vector_copy, Toast.LENGTH_LONG).show()
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val dir = File(getExternalFilesDir(null) ?: filesDir, "vector")
+                dir.mkdirs()
+                val dest = File(dir, "selected.map")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                } ?: run {
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, R.string.map_vector_error, Toast.LENGTH_LONG).show()
+                    }
+                    return@launch
+                }
+                getSharedPreferences(PREFS_MAIN, MODE_PRIVATE)
+                    .edit().putString(KEY_VECTOR_MAP, dest.absolutePath).apply()
+                runOnUiThread {
+                    try {
+                        activateVectorMap(dest)
+                    } catch (e: Exception) {
+                        Toast.makeText(this@MainActivity, R.string.map_vector_error, Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, R.string.map_vector_error, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun activateVectorMap(file: File) {
+        val source = MapsForgeTileSource.createFromFiles(
+            arrayOf(file), InternalRenderTheme.DEFAULT, "mapforge-default", "fr"
+        )
+        val provider = MapsForgeTileProvider(SimpleRegisterReceiver(this), source, null)
+        binding.map.setTileProvider(provider)
+        binding.map.setUseDataConnection(false)
+        binding.map.minZoomLevel = 2.0
+        binding.map.maxZoomLevel = 20.0
+        vectorActive = true
+        Toast.makeText(this, R.string.map_vector_active, Toast.LENGTH_LONG).show()
+    }
+
+    /** Retour à la carte en ligne OSM-France. */
+    private fun applyOnlineMap() {
+        val provider = MapTileProviderBasic(this)
+        binding.map.setTileProvider(provider)
+        binding.map.setTileSource(osmFranceTileSource())
+        binding.map.setUseDataConnection(true)
+        binding.map.minZoomLevel = 3.0
+        binding.map.maxZoomLevel = 19.0
+        vectorActive = false
+        Toast.makeText(this, R.string.map_online_active, Toast.LENGTH_SHORT).show()
+    }
+
     // ---------- Radars (fichier KML de points) ----------
 
     private fun loadRadarsFromUri(uri: Uri) {
@@ -744,6 +837,14 @@ class MainActivity : AppCompatActivity() {
                 radarLauncher.launch(arrayOf("*/*"))
                 true
             }
+            R.id.action_vector_load -> {
+                vectorMapLauncher.launch(arrayOf("*/*"))
+                true
+            }
+            R.id.action_online -> {
+                applyOnlineMap()
+                true
+            }
             else -> super.onOptionsItemSelected(item)
         }
     }
@@ -788,5 +889,7 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_VOICE = "voice_enabled"
         private const val RADAR_RADIUS_M = 500
         private const val RADAR_COOLDOWN_MS = 60_000L
+        private const val PREFS_MAIN = "prefs_main"
+        private const val KEY_VECTOR_MAP = "vector_map_path"
     }
 }

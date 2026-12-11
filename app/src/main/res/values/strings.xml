@@ -102,4 +102,10 @@
     <string name="poi_modifier_commentaire">Modifier le POI</string>
     <string name="poi_supprimer_titre">Supprimer le POI</string>
     <string name="poi_supprimer_message">Supprimer "%1$s" ?</string>
+    <string name="menu_vector_load">Carte vectorielle : charger un fichier .map</string>
+    <string name="menu_online">Carte en ligne (OSM-France)</string>
+    <string name="map_vector_copy">Copie de la carte vectorielle en cours, veuillez patienter…</string>
+    <string name="map_vector_active">Carte vectorielle activée (hors ligne, bâtiments détaillés)</string>
+    <string name="map_vector_error">Impossible de charger cette carte vectorielle (fichier .map attendu)</string>
+    <string name="map_online_active">Carte en ligne OSM-France activée</string>
 </resources>

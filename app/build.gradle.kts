@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 1
-        versionName = "2.0"
+        versionName = "2.1"
     }
 
     buildTypes {
@@ -47,6 +47,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     implementation("org.osmdroid:osmdroid-android:6.1.18")
+    // Rendu vectoriel Mapsforge (cartes .map hors ligne, style proche d'Organic Maps)
+    implementation("org.osmdroid:osmdroid-mapsforge:6.1.18")
 
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
