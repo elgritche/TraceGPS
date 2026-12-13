@@ -1,6 +1,6 @@
 package com.example.tracegps.ui
 
-import android.app.AlertDialog
+import androidx.appcompat.app.AlertDialog
 import android.content.Context
 import android.view.Gravity
 import android.view.View

@@ -108,4 +108,7 @@
     <string name="map_vector_active">Carte vectorielle activée (hors ligne, bâtiments détaillés)</string>
     <string name="map_vector_error">Impossible de charger cette carte vectorielle (fichier .map attendu)</string>
     <string name="map_online_active">Carte en ligne OSM-France activée</string>
+    <string name="menu_poi_add">Ajouter un POI au centre de la carte</string>
+    <string name="poi_ajoute_carte">POI ajouté au centre de la carte</string>
+    <string name="radar_alerte">Attention, radar à %1$d mètres. Votre vitesse : %2$d kilomètres-heure.</string>
 </resources>

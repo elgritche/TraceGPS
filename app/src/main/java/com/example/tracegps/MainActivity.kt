@@ -3,6 +3,8 @@ package com.example.tracegps
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -18,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.tracegps.data.AppDatabase
+import com.example.tracegps.data.DouglasPeucker
 import com.example.tracegps.data.GpsPoint
 import com.example.tracegps.data.PoiEntity
 import com.example.tracegps.data.PoiTypeEntity
@@ -74,6 +77,10 @@ class MainActivity : AppCompatActivity() {
     private var radars: List<ImportedPoi> = emptyList()
     private val lastRadarWarnTimes = mutableMapOf<String, Long>()
     private val radarMarkers = mutableListOf<Marker>()
+    private var toneGenerator: ToneGenerator? = null
+
+    // POI autonomes (créés hors enregistrement, trackId = -1)
+    private val standalonePoiMarkers = mutableListOf<Marker>()
 
     private val radarLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -116,6 +123,7 @@ class MainActivity : AppCompatActivity() {
         observeSession()
         seedDefaultPoiTypes()
         loadSavedRadars()
+        redrawStandalonePois()
         applyVectorMapIfSaved()
         val trackId = intent.getLongExtra(EXTRA_TRACK_ID, -1L)
         if (trackId != -1L) {
@@ -396,6 +404,10 @@ class MainActivity : AppCompatActivity() {
         if (state.pointCount < 2) return
         val points = state.points
         val pois = state.pois
+        // Simplification Douglas-Peucker : les points redondants (alignés à
+        // moins de 3 m du tracé) ne sont pas stockés ; le tracé visuel reste
+        // identique et le GPX/KML exporté est bien plus léger.
+        val simplifiedPoints = DouglasPeucker.simplify(points)
 
         lifecycleScope.launch(Dispatchers.IO) {
             val track = TrackEntity(
@@ -416,7 +428,7 @@ class MainActivity : AppCompatActivity() {
             val trackId = dao.insertTrack(track)
             val savedTrack = track.copy(id = trackId)
             dao.insertPoints(
-                points.map {
+                simplifiedPoints.map {
                     TrackPointEntity(
                         trackId = trackId,
                         latitude = it.latitude,
@@ -644,6 +656,62 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // ---------- POI autonomes (hors enregistrement) ----------
+
+    /**
+     * Crée un POI au centre de la carte (fonctionne même sans trace ni GPS) :
+     * on choisit le type, le POI est stocké en base (trackId = -1) et affiché.
+     */
+    private fun addPoiAtMapCenter() {
+        PoiDialogs.showTypePicker(this, AppDatabase.get(this).trackDao()) { type ->
+            val center = binding.map.mapCenter
+            lifecycleScope.launch(Dispatchers.IO) {
+                AppDatabase.get(this@MainActivity).trackDao().insertPoi(
+                    PoiEntity(
+                        trackId = -1L,
+                        typeId = type.id,
+                        latitude = center.latitude,
+                        longitude = center.longitude,
+                        altitude = 0.0,
+                        time = System.currentTimeMillis(),
+                        label = type.name,
+                        iconKey = type.iconKey
+                    )
+                )
+                runOnUiThread {
+                    redrawStandalonePois()
+                    Toast.makeText(this@MainActivity, R.string.poi_ajoute_carte, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    /** Affiche les POI autonomes (trackId = -1) sur la carte. */
+    private fun redrawStandalonePois() {
+        for (marker in standalonePoiMarkers) {
+            binding.map.overlays.remove(marker)
+        }
+        standalonePoiMarkers.clear()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val pois = AppDatabase.get(this@MainActivity).trackDao().getPois(-1L)
+            runOnUiThread {
+                for (poi in pois) {
+                    val marker = Marker(binding.map).apply {
+                        position = GeoPoint(poi.latitude, poi.longitude)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                        title = poi.label
+                        icon = ContextCompat.getDrawable(
+                            this@MainActivity, PoiIcons.iconRes(poi.iconKey)
+                        )
+                        binding.map.overlays.add(this)
+                    }
+                    standalonePoiMarkers.add(marker)
+                }
+                binding.map.invalidate()
+            }
+        }
+    }
+
     // ---------- Carte vectorielle Mapsforge (.map hors ligne) ----------
 
     /** Ré-active la dernière carte vectorielle chargée, si présente. */
@@ -761,18 +829,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Affiche un marqueur (icône radar) sur la carte pour chaque radar chargé. */
+    /** Affiche un marqueur (icône radar agrandie ×3) sur la carte pour chaque radar chargé. */
     private fun redrawRadars() {
         for (marker in radarMarkers) {
             binding.map.overlays.remove(marker)
         }
         radarMarkers.clear()
         for (radar in radars) {
+            val icon = ContextCompat.getDrawable(this@MainActivity, R.drawable.ic_radar)
+            if (icon != null) {
+                val size = icon.intrinsicWidth * 3
+                icon.setBounds(0, 0, size, size)
+            }
             val marker = Marker(binding.map).apply {
                 position = GeoPoint(radar.latitude, radar.longitude)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                 title = radar.label
-                icon = ContextCompat.getDrawable(this@MainActivity, R.drawable.ic_radar)
+                this.icon = icon
             }
             binding.map.overlays.add(marker)
             radarMarkers.add(marker)
@@ -809,12 +882,28 @@ class MainActivity : AppCompatActivity() {
             val lastWarn = lastRadarWarnTimes[key] ?: 0L
             if (now - lastWarn < RADAR_COOLDOWN_MS) continue
             lastRadarWarnTimes[key] = now
-            navigator.speakNow(getString(R.string.radar_proche, distance.toInt()))
+            beep()
+            val speedKmh = TrackSession.state.value.speedKmh
+            navigator.speakNow(
+                getString(R.string.radar_alerte, distance.toInt(), speedKmh.toInt())
+            )
             Toast.makeText(
                 this,
                 getString(R.string.radar_toast, radar.label, distance.toInt()),
                 Toast.LENGTH_LONG
             ).show()
+        }
+    }
+
+    /** Bip sonore d'alerte radar. */
+    private fun beep() {
+        try {
+            if (toneGenerator == null) {
+                toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
+            }
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP2, 350)
+        } catch (_: Exception) {
+            // pas grave si le bip échoue, l'alerte vocale reste active
         }
     }
 
@@ -849,15 +938,24 @@ class MainActivity : AppCompatActivity() {
                     PoiDialogs.showSessionPoiList(this, TrackSession.state.value.pois) {
                         redrawPois(TrackSession.state.value.pois)
                     }
-                } else if (currentTrackId == -1L) {
-                    Toast.makeText(this, R.string.poi_liste_requiere, Toast.LENGTH_SHORT).show()
-                } else {
+                } else if (currentTrackId != -1L) {
                     PoiDialogs.showPoiList(
                         this,
                         AppDatabase.get(this).trackDao(),
                         currentTrackId
                     ) { displaySavedTrack(currentTrackId) }
+                } else {
+                    // Hors enregistrement : POI autonomes (créés sur la carte)
+                    PoiDialogs.showPoiList(
+                        this,
+                        AppDatabase.get(this).trackDao(),
+                        -1L
+                    ) { redrawStandalonePois() }
                 }
+                true
+            }
+            R.id.action_poi_add -> {
+                addPoiAtMapCenter()
                 true
             }
             R.id.action_radars -> {
@@ -905,6 +1003,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         navigator.shutdown()
+        toneGenerator?.release()
+        toneGenerator = null
         super.onDestroy()
     }
 
