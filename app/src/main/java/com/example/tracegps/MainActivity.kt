@@ -3,6 +3,10 @@ package com.example.tracegps
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
@@ -829,23 +833,36 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Icône radar agrandie ×3. NB : Marker.drawAt() d'osmdroid recalcule la
+     * taille affichée à partir de getIntrinsicWidth() et écrase les bounds :
+     * la seule façon fiable d'agrandir est de générer un bitmap plus grand.
+     */
+    private fun scaledRadarIcon(): Drawable? {
+        val src = ContextCompat.getDrawable(this, R.drawable.ic_radar) ?: return null
+        val w = src.intrinsicWidth * 3
+        val h = src.intrinsicHeight * 3
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        src.setBounds(0, 0, w, h)
+        src.draw(canvas)
+        return BitmapDrawable(resources, bitmap)
+    }
+
     /** Affiche un marqueur (icône radar agrandie ×3) sur la carte pour chaque radar chargé. */
     private fun redrawRadars() {
         for (marker in radarMarkers) {
             binding.map.overlays.remove(marker)
         }
         radarMarkers.clear()
+        val radarIcon = scaledRadarIcon()
         for (radar in radars) {
-            val icon = ContextCompat.getDrawable(this@MainActivity, R.drawable.ic_radar)
-            if (icon != null) {
-                val size = icon.intrinsicWidth * 3
-                icon.setBounds(0, 0, size, size)
-            }
             val marker = Marker(binding.map).apply {
                 position = GeoPoint(radar.latitude, radar.longitude)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                 title = radar.label
-                this.icon = icon
+                this.icon = radarIcon?.constantState?.newDrawable()
+                    ?: ContextCompat.getDrawable(this@MainActivity, R.drawable.ic_radar)
             }
             binding.map.overlays.add(marker)
             radarMarkers.add(marker)
