@@ -77,8 +77,9 @@ object TrackSession {
 
         if (last != null) {
             val segmentDistance = distanceBetween(last, point)
-            distance += segmentDistance
             val dtMs = (point.time - last.time).coerceAtLeast(1)
+            if (isAberrant(current, segmentDistance, dtMs, point.speedMps)) return
+            distance += segmentDistance
             speed = if (dtMs > 1000) segmentDistance / (dtMs / 1000.0) * 3.6 else current.speedKmh
             maxSpeed = maxOf(maxSpeed, speed)
             val altitudeDelta = point.altitude - last.altitude
@@ -131,5 +132,14 @@ object TrackSession {
         return results[0].toDouble()
     }
 
+    private fun isAberrant(state: State, segmentDistance: Double, dtMs: Long, speedMps: Double): Boolean {
+        val dtSeconds = dtMs / 1000.0
+        val allowedFromAvgSpeed = state.avgSpeedKmh / 3.6 * dtSeconds * MAX_SPEED_MARGIN
+        val allowedFromDeviceSpeed = speedMps * dtSeconds * MAX_SPEED_MARGIN
+        return segmentDistance > maxOf(allowedFromAvgSpeed, allowedFromDeviceSpeed, MIN_ALLOWED_DISTANCE_M)
+    }
+
     private const val MIN_ALTITUDE_DELTA = 1.0
+    private const val MAX_SPEED_MARGIN = 2.0
+    private const val MIN_ALLOWED_DISTANCE_M = 15.0
 }

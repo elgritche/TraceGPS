@@ -86,7 +86,8 @@ class TrackingService : Service(), LocationListener {
                 latitude = location.latitude,
                 longitude = location.longitude,
                 altitude = location.altitude,
-                time = location.time
+                time = location.time,
+                speedMps = location.speed.toDouble()
             )
         )
     }
